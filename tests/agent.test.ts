@@ -71,3 +71,40 @@ test("a disconnected teaching stream cannot appear complete", async () => {
     globalThis.fetch = original;
   }
 });
+
+test("a service deadline reports timeout rather than telling the learner the backend is offline", async (t) => {
+  t.mock.method(AbortSignal, "timeout", () =>
+    AbortSignal.abort(new DOMException("Timed out", "TimeoutError")),
+  );
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new DOMException("Aborted", "AbortError");
+  });
+  await assert.rejects(
+    runAgent(request, () => {}, new AbortController().signal),
+    /teaching service timed out.*Parts already drawn remain available/,
+  );
+});
+
+test("a truncated stream reports that previously delivered visuals remain available", async (t) => {
+  const events: unknown[] = [];
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(
+          JSON.stringify({ type: "lesson", commands: [] }) + "\n",
+        ),
+      );
+      controller.close();
+    },
+  });
+  t.mock.method(globalThis, "fetch", async () => new Response(body));
+  await assert.rejects(
+    runAgent(
+      request,
+      (event) => events.push(event),
+      new AbortController().signal,
+    ),
+    /stopped before finishing.*Parts already drawn remain available/,
+  );
+  assert.equal(events.length, 1);
+});

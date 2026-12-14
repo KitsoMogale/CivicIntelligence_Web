@@ -5,16 +5,13 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
-  ChevronDown,
-  CornerDownLeft,
   LoaderCircle,
-  Plus,
+  RotateCcw,
   Sparkles,
   Square,
   X,
 } from "lucide-react";
 import {
-  domains,
   entityById,
   getSources,
   entityConnections,
@@ -23,7 +20,34 @@ import {
 import { visibleEntityIds } from "@/lib/visibility";
 import { useExplorer } from "@/lib/store";
 import { municipalById } from "@/lib/geography";
-import { referenceArea } from "@/lib/country-profiles";
+import { countryProfile, referenceArea } from "@/lib/country-profiles";
+/** Singular and plural names for a division label: "Counties" -> county, counties. */
+export function divisionNames(label: string): [string, string] {
+  const special: Record<string, [string, string]> = {
+    länder: ["Land", "Länder"],
+  };
+  const word = label.trim().toLowerCase();
+  if (special[word]) return special[word];
+  // "State / Union Territory": name each part.
+  if (word.includes(" / ")) {
+    const parts = word.split(" / ").map(divisionNames);
+    return [
+      parts.map((p) => p[0]).join(" / "),
+      parts.map((p) => p[1]).join(" / "),
+    ];
+  }
+  if (word.endsWith("ies")) return [word.slice(0, -3) + "y", word];
+  if (word.endsWith("s")) return [word.slice(0, -1), word];
+  return [word, word.endsWith("y") ? word.slice(0, -1) + "ies" : word + "s"];
+}
+/** What the country calls its first-level divisions ("Counties", "States"). */
+function divisionLabel(code: string) {
+  try {
+    return countryProfile(code).boundary.divisionLabel || "regions";
+  } catch {
+    return "regions";
+  }
+}
 import { validateActions, type CanvasAction } from "@/lib/actions";
 import { useTeaching } from "@/lib/teaching-store";
 import {
@@ -32,7 +56,18 @@ import {
   type Citation,
   type WebSource,
 } from "@/lib/teaching";
-import CitedText from "./CitedText";
+import CitedText, { stripCitationTokens } from "./CitedText";
+import { splitFollowups } from "@/lib/followups";
+const SAVED = "civic-conversation-v1";
+/** The conversation lasts for this browser tab, so a refresh does not lose it. */
+function savedMessages(): Message[] {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SAVED) ?? "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
 type Message = {
   role: "user" | "assistant";
   content: string;
@@ -42,24 +77,72 @@ type Message = {
   citations?: Citation[];
   commandCount?: number;
   error?: boolean;
+  errorMessage?: string;
 };
+/** Starting points drawn from the ten country learning topics. */
+/** Starting lessons, each built mainly on the map. */
+export function starterTopics(country: string, divisions = "regions") {
+  // Each country is taught through its own divisions: counties, states, provinces...
+  const [division, plural] = divisionNames(divisions);
+  return [
+    {
+      label: "Map tour",
+      prompt: `Give me a guided map tour of ${country}: where it is, its ${plural}, its main cities and its neighbours.`,
+    },
+    {
+      label: "Where people live",
+      prompt: `Where do people live in ${country}? Show population by ${division} as a heatmap and mark the biggest cities.`,
+    },
+    {
+      label: "Who runs it",
+      prompt: `How is ${country} governed? Show the structure of government and where its main institutions are on the map.`,
+    },
+    {
+      label: "How laws are made",
+      prompt: `How are laws made in ${country}? Show the steps as a process and where they happen on the map.`,
+    },
+    {
+      label: "Economy & resources",
+      prompt: `What drives ${country}'s economy? Map its main natural resources and industries, and chart recent growth.`,
+    },
+    {
+      label: "Infrastructure",
+      prompt: `Show ${country}'s main infrastructure on the map: ports, railways, airports and power stations, and explain how they connect.`,
+    },
+    {
+      label: "Key history",
+      prompt: `What are the key moments in ${country}'s history? Show them on a timeline and where they happened on the map.`,
+    },
+    {
+      label: "Neighbours & trade",
+      prompt: `Who are ${country}'s neighbours and main trading partners, and what do they trade? Show them on the map.`,
+    },
+  ];
+}
 export default function Assistant({
   close,
   hidden = false,
+  learning = true,
 }: {
   close: () => void;
   hidden?: boolean;
+  /** In the learning view the assistant only teaches; reference details belong to Explore. */
+  learning?: boolean;
 }) {
   const s = useExplorer(),
-    [messages, setMessages] = useState<Message[]>([]),
+    [messages, setMessages] = useState<Message[]>(savedMessages),
     [input, setInput] = useState(""),
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState("Thinking…"),
-    [engine, setEngine] = useState("Checking connection"),
+    [ai, setAi] = useState<
+      "checking" | "configured" | "offline" | "local-guide"
+    >("checking"),
     [tab, setTab] = useState<"assistant" | "details">("assistant");
+  const question = useTeaching((t) => t.question);
   const skipDetailsFor = useRef<string | null>(null);
   const controller = useRef<AbortController | null>(null),
-    bottom = useRef<HTMLDivElement>(null);
+    conversation = useRef<HTMLDivElement>(null),
+    composer = useRef<HTMLTextAreaElement>(null);
   const selected = entityById(s.selectedEntity ?? "");
   const selectedLink = relationships.find(
     (r) => r.id === s.selectedRelationship,
@@ -68,30 +151,51 @@ export default function Assistant({
   useEffect(() => {
     fetch("/api/health")
       .then((r) => r.json())
-      .then((r) =>
-        setEngine(
-          r.ai === "configured" ? r.model + " · web search" : "Local guide",
-        ),
-      )
-      .catch(() => setEngine("Connection unavailable"));
+      .then((r) => setAi(r.ai))
+      .catch(() => setAi("offline"));
     return () => controller.current?.abort();
   }, []);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (busy) return;
+    try {
+      // Keep finished turns only; an unfinished answer cannot resume after a refresh.
+      sessionStorage.setItem(
+        SAVED,
+        JSON.stringify(
+          messages.filter((m) => m.content || m.errorMessage).slice(-40),
+        ),
+      );
+    } catch {}
+  }, [messages, busy]);
+  useEffect(() => {
+    const el = conversation.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
   useEffect(() => {
+    if (learning) return;
     if (selected && selected.id !== skipDetailsFor.current) setTab("details");
     skipDetailsFor.current = null;
-  }, [selected, selectedLink]);
+  }, [selected, selectedLink, learning]);
+  // Questions asked from the board ("Ask AI about this").
+  useEffect(() => {
+    if (!question || busy) return;
+    useTeaching.getState().takeQuestion(question.id);
+    void send(question.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question, busy]);
   async function send(text: string) {
     if (!text.trim() || busy) return;
     setInput("");
     setBusy(true);
     setTab("assistant");
+    setProgress("Thinking…");
     const past = messages
-      .filter((m) => !m.error)
+      .filter((m) => !m.error && m.content)
       .slice(-12)
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({
+        role: m.role,
+        content: stripCitationTokens(m.content).slice(0, 12000),
+      }));
     setMessages((m) => [
       ...m,
       { role: "user", content: text },
@@ -103,7 +207,17 @@ export default function Assistant({
       );
     controller.current = new AbortController();
     let content = "";
+    let streamed = 0,
+      partFailed = false;
     const teaching = useTeaching.getState();
+    if (
+      learning &&
+      teaching.document.tour.current >= 0 &&
+      !/^\s*(?:zoom|pan|rotate|hide|show satellite|switch (?:to|the)|go (?:back|to))\b/i.test(
+        text,
+      )
+    )
+      teaching.beginBranch(text);
     const mapStamp = () => {
       const state = useExplorer.getState();
       return JSON.stringify([
@@ -131,36 +245,57 @@ export default function Assistant({
             countryName: s.country.name,
             domain: s.domain,
             mode: s.mode,
-            selectedEntity: s.selectedEntity,
-            visibleEntities: visibleEntityIds({
-              countryCode: s.country.code,
-              domain: s.domain,
-              mode: s.mode,
-              expanded: s.expanded,
-              markerLayer: s.markerLayer,
-              provinceLayer: s.provinceLayer,
-              canvas: s,
-            }),
-            region: s.region,
-            camera: s.camera,
-            activeLayers: s.layers.filter((l) => l.visible).map((l) => l.id),
-            selectedLabel: selected?.name ?? null,
+            selectedEntity: learning ? null : s.selectedEntity,
+            visibleEntities: learning
+              ? []
+              : visibleEntityIds({
+                  countryCode: s.country.code,
+                  domain: s.domain,
+                  mode: s.mode,
+                  expanded: s.expanded,
+                  markerLayer: s.markerLayer,
+                  provinceLayer: s.provinceLayer,
+                  canvas: s,
+                }),
+            region: learning ? null : s.region,
+            camera: learning ? undefined : s.camera,
+            activeLayers: learning
+              ? []
+              : s.layers.filter((l) => l.visible).map((l) => l.id),
+            selectedLabel: learning ? null : (selected?.name ?? null),
+            depth: "deep",
+            learningMap: learning ? useTeaching.getState().mapRuntime : null,
+            learningScene: learning
+              ? {
+                  sectionId:
+                    teaching.document.tour.steps[teaching.document.tour.current]
+                      ?.id ?? null,
+                  actionCursor: teaching.actionCursor,
+                  checkpoint: teaching.checkpoint,
+                  branchDepth: useTeaching.getState().branches.length,
+                }
+              : undefined,
           },
         }),
         signal: controller.current.signal,
       });
       if (!res.ok) {
-        const err = await res.json();
+        const err = await res.json().catch(() => ({}));
         throw new Error(err.error || "The assistant could not respond.");
       }
       const reader = res.body!.getReader(),
         decoder = new TextDecoder();
-      let pending = "";
+      let pending = "",
+        finished = false;
       while (true) {
         const { value, done } = await reader.read();
         pending += decoder.decode(value, { stream: !done });
         const lines = pending.split("\n");
         pending = lines.pop() ?? "";
+        if (done && pending.trim()) {
+          lines.push(pending);
+          pending = "";
+        }
         for (const line of lines) {
           if (!line.trim()) continue;
           const event = JSON.parse(line);
@@ -169,7 +304,26 @@ export default function Assistant({
             update({ content });
           }
           if (event.type === "status") setProgress(event.message);
+          // The map draws each accepted part of the lesson while the AI is still working.
+          if (event.type === "lesson" && event.commands?.length) {
+            try {
+              useTeaching
+                .getState()
+                .applyAI(event.commands, { continuing: streamed > 0 });
+              streamed += event.commands.length;
+              setProgress("Drawing the lesson on the map…");
+              if (
+                learning &&
+                window.innerWidth <= 760 &&
+                streamed === event.commands.length
+              )
+                setTimeout(close, 1200);
+            } catch {
+              partFailed = true;
+            }
+          }
           if (event.type === "done") {
+            finished = true;
             const actions = validateActions(event.actions, s.country.code);
             const sources = (event.sources ?? []).map((source: unknown) =>
               sourceSchema.parse(source),
@@ -177,19 +331,29 @@ export default function Assistant({
             const citations = (event.citations ?? []).map((citation: unknown) =>
               citationSchema.parse(citation),
             );
-            if (
-              (actions.length || event.commands?.length) &&
-              mapStamp() !== initialMapStamp
-            )
+            // Reference-map actions depend on the map the question was asked about.
+            if (actions.length && mapStamp() !== initialMapStamp)
               throw new Error(
                 "Your map changed while the AI was responding. Ask again to use the current view.",
               );
-            if (event.commands?.length) {
-              if (event.revision !== teaching.revision)
+            let commandCount = streamed;
+            if (partFailed)
+              throw new Error(
+                "The answer arrived, but part of its visual lesson could not be displayed. Please try again.",
+              );
+            // Older services send the whole lesson only at the end.
+            if (!streamed && event.commands?.length) {
+              try {
+                useTeaching.getState().applyAI(event.commands);
+                commandCount = event.commands.length;
+                // On a phone the panel covers the board; reveal what was drawn.
+                if (learning && window.innerWidth <= 760)
+                  setTimeout(close, 1200);
+              } catch {
                 throw new Error(
-                  "The AI returned changes for an older canvas. Please ask again.",
+                  "The answer arrived, but its visual lesson could not be displayed. Please try again.",
                 );
-              useTeaching.getState().apply(event.commands, teaching.revision);
+              }
             }
             skipDetailsFor.current =
               actions
@@ -205,23 +369,26 @@ export default function Assistant({
               actions,
               sources,
               citations,
-              commandCount: event.commands?.length ?? 0,
+              commandCount,
             });
-            if (event.engine) setEngine(event.engine);
+            setAi("configured");
           }
           if (event.type === "error") throw new Error(event.message);
         }
         if (done) break;
       }
+      if (!finished)
+        throw new Error(
+          "The answer stopped before it finished. Please try again.",
+        );
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError")
-        update({ content: content || "Response stopped." });
+        update({ content: content || "Stopped." });
       else
         update({
-          content:
-            content +
-            "\n" +
-            (e instanceof Error ? e.message : "Connection failed. Try again."),
+          content,
+          errorMessage:
+            e instanceof Error ? e.message : "Connection failed. Try again.",
           error: true,
         });
     } finally {
@@ -229,39 +396,39 @@ export default function Assistant({
       controller.current = null;
     }
   }
-  const prompts = [
-    "Explain the government structure",
-    "Show how electricity reaches homes",
-    "Explore Census 2022 population",
-  ];
+  const lastQuestion = [...messages].reverse().find((m) => m.role === "user");
   return (
-    <aside
-      hidden={hidden}
-      className="assistant-panel"
-      aria-label="Intelligence assistant"
-    >
+    <aside hidden={hidden} className="assistant-panel" aria-label="AI teacher">
       <div className="panel-tabs">
-        <button
-          className={tab === "assistant" ? "active" : ""}
-          onClick={() => setTab("assistant")}
-        >
-          <Sparkles size={14} /> Assistant
-        </button>
-        <button
-          className={tab === "details" ? "active" : ""}
-          onClick={() => setTab("details")}
-        >
-          <BookOpen size={14} /> Details
-        </button>
+        {learning ? (
+          <span className="panel-title">
+            <Sparkles size={14} /> AI teacher
+          </span>
+        ) : (
+          <>
+            <button
+              className={tab === "assistant" ? "active" : ""}
+              onClick={() => setTab("assistant")}
+            >
+              <Sparkles size={14} /> AI teacher
+            </button>
+            <button
+              className={tab === "details" ? "active" : ""}
+              onClick={() => setTab("details")}
+            >
+              <BookOpen size={14} /> Details
+            </button>
+          </>
+        )}
         <button
           className="icon-button panel-close"
           onClick={close}
-          aria-label="Close assistant"
+          aria-label="Close AI teacher"
         >
           <X size={16} />
         </button>
       </div>
-      {tab === "details" ? (
+      {tab === "details" && !learning ? (
         <div className="entity-details">
           {selected ? (
             <>
@@ -439,128 +606,165 @@ export default function Assistant({
         </div>
       ) : (
         <>
-          <div className="assistant-status">
-            <span className="live-dot" />
-            {engine}
-            <span className="context-tag">{s.country.code}</span>
-          </div>
-          <div className="conversation" aria-live="polite" aria-busy={busy}>
+          <div
+            className="conversation"
+            ref={conversation}
+            aria-live="polite"
+            aria-busy={busy}
+          >
             {messages.length === 0 ? (
               <div className="assistant-welcome">
-                <div className="sparkle-emblem">
-                  <Sparkles size={25} strokeWidth={1.2} />
-                </div>
-                <span className="eyebrow">YOUR EXPLORATION PARTNER</span>
-                <h2>Connect the dots.</h2>
+                <span className="eyebrow">LEARN ABOUT</span>
+                <h2>{s.country.name}</h2>
                 <p>
-                  Ask a question. Unpack a system.
-                  <br />
-                  See the bigger picture.
+                  Pick a lesson or ask your own question. The AI researches it,
+                  explains it on the map and walks you through it step by step.
                 </p>
-                <div className="context-box">
-                  <span className="tiny-label">CURRENT CONTEXT</span>
-                  <strong>{s.country.name}</strong>
-                  <span>
-                    {domains.find((d) => d.id === s.domain)?.short}{" "}
-                    <span>·</span> {s.mode === "geographic" ? "Map" : s.mode}
-                  </span>
+                <div className="starter-grid">
+                  {starterTopics(
+                    s.country.name,
+                    divisionLabel(s.country.code),
+                  ).map((t) => (
+                    <button
+                      className="starter"
+                      onClick={() => send(t.prompt)}
+                      key={t.label}
+                      title={t.prompt}
+                      disabled={ai === "local-guide"}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
-                <span className="tiny-label try-label">A PLACE TO START</span>
-                {prompts.map((p, i) => (
-                  <button className="prompt" onClick={() => send(p)} key={p}>
-                    <span>
-                      {i === 0
-                        ? "How is power organized?"
-                        : i === 1
-                          ? "From power station to home"
-                          : "The people behind the numbers"}
-                    </span>
-                    <ArrowUpRight size={14} />
-                  </button>
-                ))}
+                {ai === "local-guide" && (
+                  <p className="guide-note warn">
+                    The AI teacher needs an OpenAI key. Add OPENAI_API_KEY to
+                    .env.local, then run <code>npm run dev:api</code>.
+                  </p>
+                )}
+                {ai === "offline" && (
+                  <p className="guide-note warn">
+                    The AI teaching service is not running. Start it in a second
+                    terminal with <code>npm run dev:api</code>.
+                  </p>
+                )}
                 <p className="guide-note">
-                  Ask about any country or topic. AI can research sources and
-                  build an explanation on your teaching canvas.
+                  Works for any country. Change country at the top, or name one
+                  in your question.
                 </p>
               </div>
             ) : (
-              messages.map((m, i) => (
-                <div
-                  className={
-                    "message " + m.role + (m.error ? " message-error" : "")
-                  }
-                  key={i}
-                >
-                  {m.role === "assistant" && (
-                    <span className="message-author">
-                      <Sparkles size={13} /> Civic Intelligence
-                    </span>
-                  )}
-                  <div className="message-text">
-                    {m.content ? (
-                      <CitedText text={m.content} citations={m.citations} />
-                    ) : (
-                      <span className="thinking">
-                        <LoaderCircle size={14} /> {progress}
+              messages.map((m, i) => {
+                const { body, questions } =
+                  m.role === "assistant"
+                    ? splitFollowups(m.content)
+                    : { body: m.content, questions: [] };
+                return (
+                  <div
+                    className={
+                      "message " + m.role + (m.error ? " message-error" : "")
+                    }
+                    key={i}
+                  >
+                    <div className="message-text">
+                      {m.content ? (
+                        m.role === "assistant" ? (
+                          <CitedText text={body} citations={m.citations} />
+                        ) : (
+                          m.content
+                        )
+                      ) : !m.error ? (
+                        <span className="thinking">
+                          <LoaderCircle size={14} /> {progress}
+                        </span>
+                      ) : null}
+                    </div>
+                    {m.errorMessage && <p role="alert">{m.errorMessage}</p>}
+                    {!!(m.actions?.length || m.commandCount) && (
+                      <span className="action-receipt">
+                        <Check size={12} /> Lesson on the map
                       </span>
                     )}
+                    {!!m.sources?.length && (
+                      <details className="message-sources">
+                        <summary>
+                          <BookOpen size={12} /> Sources ({m.sources.length})
+                        </summary>
+                        {m.sources.map((source) => (
+                          <a
+                            href={source.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            key={source.url}
+                          >
+                            {source.title} <ArrowUpRight size={11} />
+                          </a>
+                        ))}
+                      </details>
+                    )}
+                    {!!m.sourceIds?.length && (
+                      <details className="message-sources">
+                        <summary>
+                          <BookOpen size={12} /> Sources ({m.sourceIds.length})
+                        </summary>
+                        {getSources(m.sourceIds).map((source) => (
+                          <a
+                            href={source.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            key={source.id}
+                          >
+                            {source.publisher} <ArrowUpRight size={11} />
+                          </a>
+                        ))}
+                      </details>
+                    )}
+                    {m.error && lastQuestion && i === messages.length - 1 && (
+                      <button
+                        className="retry"
+                        disabled={busy}
+                        onClick={() => send(lastQuestion.content)}
+                      >
+                        <RotateCcw size={12} /> Try again
+                      </button>
+                    )}
+                    {!!questions.length && i === messages.length - 1 && (
+                      <div
+                        className="followups"
+                        aria-label="Suggested questions"
+                      >
+                        <span>Ask next</span>
+                        {questions.map((q) => (
+                          <button
+                            key={q}
+                            disabled={busy}
+                            onClick={() => send(q)}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {!!(m.actions?.length || m.commandCount) && (
-                    <span className="action-receipt">
-                      <Check size={12} /> Canvas updated ·{" "}
-                      {(m.actions?.length ?? 0) + (m.commandCount ?? 0)} actions
-                    </span>
-                  )}
-                  {!!m.sources?.length && (
-                    <details className="message-sources">
-                      <summary>
-                        <BookOpen size={12} /> Web sources ({m.sources.length})
-                      </summary>
-                      {m.sources.map((source) => (
-                        <a
-                          href={source.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          key={source.url}
-                        >
-                          {source.title} <ArrowUpRight size={11} />
-                        </a>
-                      ))}
-                    </details>
-                  )}
-                  {!!m.sourceIds?.length && (
-                    <details className="message-sources">
-                      <summary>
-                        <BookOpen size={12} /> Retrieved sources (
-                        {m.sourceIds.length}) <ChevronDown size={12} />
-                      </summary>
-                      {getSources(m.sourceIds).map((source) => (
-                        <a
-                          href={source.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          key={source.id}
-                        >
-                          {source.publisher} <ArrowUpRight size={11} />
-                        </a>
-                      ))}
-                    </details>
-                  )}
-                </div>
-              ))
+                );
+              })
             )}
-            <div ref={bottom} />
           </div>
           <div className="composer-area">
-            {messages.length > 0 && (
-              <button
-                className="new-chat"
-                disabled={busy}
-                onClick={() => setMessages([])}
-              >
-                <Plus size={12} /> New conversation
-              </button>
-            )}
+            <div className="composer-row">
+              {messages.length > 0 && (
+                <button
+                  className="new-chat"
+                  disabled={busy}
+                  onClick={() => {
+                    setMessages([]);
+                    composer.current?.focus();
+                  }}
+                >
+                  New conversation
+                </button>
+              )}
+            </div>
             <form
               className="composer"
               onSubmit={(e) => {
@@ -569,8 +773,9 @@ export default function Assistant({
               }}
             >
               <textarea
-                aria-label="Ask Civic Intelligence"
-                placeholder={"Ask about " + s.country.name + "…"}
+                ref={composer}
+                aria-label="Ask the AI teacher"
+                placeholder={"Ask anything about " + s.country.name + "…"}
                 rows={2}
                 maxLength={2000}
                 value={input}
@@ -583,9 +788,7 @@ export default function Assistant({
                 }}
               />
               <div>
-                <span>
-                  <CornerDownLeft size={11} /> to send
-                </span>
+                <span>Enter to send · Shift+Enter for a new line</span>
                 {busy ? (
                   <button
                     type="button"
@@ -606,7 +809,7 @@ export default function Assistant({
                 )}
               </div>
             </form>
-            <p>AI can make mistakes. Follow the sources.</p>
+            <p>AI can make mistakes. Check the sources.</p>
           </div>
         </>
       )}

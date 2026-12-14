@@ -1,10 +1,14 @@
 # Civic Intelligence
 
-An AI visual learning app for exploring any country or topic through maps, diagrams, charts and questions. GPT researches with web search and builds explanations on a shared 2D teaching canvas.
+An AI visual learning app for exploring any country or topic through maps, diagrams, charts and questions. GPT researches the question and plans a storyboard of map scenes. Each scene is drawn as soon as it arrives and plays part by part in the browser.
 
 The website uses Next.js, MapLibre, React Flow, Cytoscape and ECharts. FastAPI runs the AI teacher with the OpenAI Responses API and `gpt-6-luna`. Teaching does not need a database; the checked map examples still work without AI.
 
-For AI, keep `npm.cmd run dev:api` running in a second terminal. Both services read the server-only key from `.env.local`. See [the teaching canvas guide](docs/ai-teaching-canvas.md) for setup, controls and limits.
+For AI, keep `npm.cmd run dev:api` running in a second terminal. Both services read the server-only key from `.env.local`. See [map lessons with the AI teacher](docs/ai-teaching-canvas.md) for setup, controls and limits.
+
+Tours now include shared map objects, staged teaching actions, checkpoints, linked visuals and temporary follow-up branches with **Return to …**. Open **Examples → Kenya's economy, step by step** to try the fifteen-scene example, or **Map tools** for local geographical calculations. Vector analysis and network traversal need no extra key; road-routing and travel-time polygons need a configured routing service. The FastAPI host also needs Node.js 22.13+ and the npm dependencies for the shared analysis engine.
+
+New lessons are **map-first storyboards**. Every scene shows data or real geography (regional heatmaps, export flows, real routes, places), narrated part by part with headline figures, time-lapses, traced routes and journeys on the map. A scene with nothing to draw is sent back to the AI. The earlier multi-stage authoring tools (at least 10 sections per tour) remain available with `LESSON_PIPELINE=legacy` and still handle view and edit requests on an existing lesson.
 
 ## Open locally on Windows
 
@@ -20,14 +24,22 @@ For a production preview, stop the development server, then run:
 
 ```powershell
 npm.cmd run build
-npm.cmd start
+npm.cmd run start:local
 ```
+
+Keep `npm.cmd run dev:api` running for questions in either preview. The local production launcher supplies its own request limiter; hosted production uses the configured shared limiter. The teaching service must have internet access to OpenAI and the research sources. If questions report that OpenAI cannot be reached, check the service's network, proxy or firewall settings.
 
 A fresh checkout needs npm.cmd ci first. Use Node 22 or later. Basic use needs no AI key, database or map token. Online street detail comes from OpenStreetMap; bundled reference maps can work without internet access.
 
 For real satellite images, choose **Layers → Basemap → Satellite · 2016 overview**. This key-free view shows land and built-up areas at about 10 m ground detail. Sharper MapTiler imagery can be enabled with a separate map key. See [satellite view and setup](docs/satellite-view.md) for image dates, detail limits and instructions.
 
-## What to explore
+## Learn (the home view)
+
+The map is the stage: a detailed map with place names, roads, rivers and borders, plus terrain and labelled satellite views (with a MapTiler key; OpenStreetMap otherwise). Choose a country at the top, click **Ask AI** and pick a lesson or ask a question. The AI researches it and explains it through relevant maps, charts, structures, processes, timelines and fact tables. Each section focuses the evidence that helps explain its idea: for example, highlighting a region or diagram stage, revealing a connection, comparing dates or adding a short annotation. Press Play to let it run, or explore the lesson yourself. Choose Auto, Quick, Standard or In-depth above the question box: Quick gives 2–3 scenes, Standard 5–7 and In-depth 9–12; Auto chooses from the question. Each scene has several narrated parts: **Watch** plays them, and **Read aloud** speaks them. Direct viewing requests and short conversational clarifications preserve the existing tour. Use **Go deeper** for a focused explanation, then **Return to …** to resume. Panels dock beside the map and can open in full view. Click anything for details and sources, or **Ask AI about this** to go deeper. See [map lessons with the AI teacher](docs/ai-teaching-canvas.md).
+
+## Explore data (reference workspace, works without AI)
+
+Choose **Explore data** at the top.
 
 - **Map:** online roads and street names, zoom through level 19, and South African municipality/ward boundaries. Turn on Ward boundaries, choose a province and local municipality/metro, then click a ward or use Focus ward. The published 2026 collection has 4,485 wards and 257 municipality IDs; older 2020 maps remain separate.
 - **Split canvas:** choose Layout → Split canvas to keep the map beside a graph or chart. Drag the divider or use its arrow keys. Views stack on phones. Selection, map position and undo work across the views.
@@ -83,6 +95,8 @@ node scripts/smoke.mjs
 
 Browser checks use Microsoft Edge through playwright-core. They use test street tiles instead of sending automated requests to the public map service. Set BROWSER_EXECUTABLE for another browser path and TEST_BASE_URL for another local address. Screenshots and results go into the ignored test-results folder.
 
+`npm.cmd run test:questions` checks question submission, dated chart tours, interrupted streams and visible connection errors with simulated AI replies. Set `TEST_BASE_URL` to the preview address. `npm.cmd run test:questions:live` submits one real question through the browser, FastAPI and OpenAI; it needs both servers and uses API credit.
+
 Run `node scripts/satellite-browser-test.mjs` against a local preview for satellite switching, saved views, zoom limits, mobile credits and image-failure recovery. It uses test imagery tiles so checks do not generate traffic to the public image service.
 
 With a MapTiler browser key configured, `node scripts/maptiler-browser-test.mjs` checks detailed imagery with simulated responses. Add `--live` only for a small real-service check over Cape Town, which uses the account's tile allowance. See [satellite checks](docs/satellite-view.md#checking-the-connection-locally).
@@ -122,7 +136,7 @@ Some city, project and facility points are approximate. Mining locations and Duv
 
 Saved investigations and review notes stay in the current browser. Accounts, cloud syncing, collaboration, simulations and 3D views are not built. Proposed information updates go through project review; the public page does not write directly to the database.
 
-The labelled local guide works now. Live AI and tools for searching by meaning can be connected later. Keep server keys out of NEXT_PUBLIC_ settings and exported reports.
+The local guide and the live AI teacher both work. The AI teacher needs the configured FastAPI service; optional semantic search in the reference workspace is separate. Keep server keys out of NEXT_PUBLIC_ settings and exported reports.
 
 ## World country information
 

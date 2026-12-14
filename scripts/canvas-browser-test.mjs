@@ -1,4 +1,4 @@
-import { mockStreetTiles } from "./browser-map-fixtures.mjs";
+import { mockStreetTiles, startInExplore } from "./browser-map-fixtures.mjs";
 import { chromium } from "playwright-core";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -54,6 +54,7 @@ try {
     acceptDownloads: true,
     reducedMotion: "reduce",
   });
+  await startInExplore(context);
   const page = await observe(context);
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page
@@ -314,6 +315,7 @@ try {
     deviceScaleFactor: 1,
     reducedMotion: "reduce",
   });
+  await startInExplore(mobileContext);
   const mobile = await observe(mobileContext);
   await mobile.goto(base, { waitUntil: "domcontentloaded" });
   await mobile.locator('.map-surface[data-provinces-loaded="true"]').waitFor();

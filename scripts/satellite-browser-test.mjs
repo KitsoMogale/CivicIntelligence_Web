@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import {
   mockStreetTiles,
   mockSatelliteTiles,
+  startInExplore,
 } from "./browser-map-fixtures.mjs";
 
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3100";
@@ -34,6 +35,7 @@ async function open(options = {}, status = () => 200) {
     acceptDownloads: true,
     ...options,
   });
+  await startInExplore(context);
   await mockStreetTiles(context);
   await mockSatelliteTiles(context, status);
   // No paid service can accidentally be requested by these key-free checks.

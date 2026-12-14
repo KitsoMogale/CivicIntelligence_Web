@@ -8,6 +8,7 @@ import {
   mockSatelliteTiles,
   mockMapTiler,
   isMapTilerImagePath,
+  startInExplore,
 } from "./browser-map-fixtures.mjs";
 const live = process.argv.includes("--live");
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
@@ -53,6 +54,7 @@ try {
     viewport: { width: 1200, height: 1000 },
     reducedMotion: "reduce",
   });
+  await startInExplore(context);
   await mockStreetTiles(context);
   await mockSatelliteTiles(context);
   if (live) {

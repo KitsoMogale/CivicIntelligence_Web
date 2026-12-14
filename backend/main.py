@@ -6,17 +6,50 @@ import os
 import re
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from backend.catalog import SEED, REGIONS, INDICATORS, EVENTS, ROOT, MUNICIPALITIES, PROVINCIAL_METRICS, catalog_digest
 from backend.catalog import OFFICIAL_MUNICIPALITIES, WARDS, BOUNDARY_RELEASE
 from backend.catalog import COUNTRIES, COUNTRY_PROFILES
-app = FastAPI(title="Civic Intelligence Knowledge API", version="0.2.0")
+
+
+@asynccontextmanager
+async def lifespan(application):
+    from backend.map_intelligence import MapWorkerError, close_map_worker, warm_map_worker
+    try:
+        await warm_map_worker()
+    except MapWorkerError as error:
+        # Curated read-only endpoints remain available; the next map call retries startup.
+        logging.getLogger("civic.api").warning(json.dumps({"event": "map_worker_startup", "errorCode": error.code}))
+    try:
+        yield
+    finally:
+        await close_map_worker()
+
+
+app = FastAPI(title="Civic Intelligence Knowledge API", version="0.2.0", lifespan=lifespan)
 from backend.teacher import router as teacher_router
 app.include_router(teacher_router)
+@app.get("/map-boundaries/{country_code}")
+async def map_boundaries(country_code: str, request: Request):
+    import secrets
+    token = os.getenv("AI_SERVICE_TOKEN", "")
+    if token:
+        if not secrets.compare_digest(request.headers.get("x-civic-service-token", ""), token):
+            raise HTTPException(403, "Boundary service authorization failed")
+    elif not request.client or request.client.host not in ("127.0.0.1", "::1", "testclient"):
+        raise HTTPException(403, "Configure AI_SERVICE_TOKEN for hosted boundary access")
+    if not re.fullmatch(r"[A-Z]{2}", country_code):
+        raise HTTPException(400, "Use an ISO country code")
+    from backend.admin_boundaries import boundary_collection
+    try:
+        return await boundary_collection(country_code)
+    except Exception:
+        raise HTTPException(503, "District boundaries are unavailable for this country") from None
 @app.get("/countries")
 def countries():
     return COUNTRIES

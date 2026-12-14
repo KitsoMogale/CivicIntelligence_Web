@@ -1,0 +1,176 @@
+{
+  "retrievedAt": "2026-11-20",
+  "cities": {
+    "KE": [
+      {
+        "name": "Nairobi",
+        "longitude": 36.8167,
+        "latitude": -1.2833,
+        "geonames": 184745
+      },
+      {
+        "name": "Mombasa",
+        "longitude": 39.6636,
+        "latitude": -4.0547,
+        "geonames": 186301
+      },
+      {
+        "name": "Naivasha",
+        "longitude": 36.4326,
+        "latitude": -0.7138,
+        "geonames": 184707
+      },
+      {
+        "name": "Eldoret",
+        "longitude": 35.2699,
+        "latitude": 0.5204,
+        "geonames": 198629
+      }
+    ],
+    "ZA": [
+      {
+        "name": "Pretoria",
+        "longitude": 28.1878,
+        "latitude": -25.7449,
+        "geonames": 964137
+      },
+      {
+        "name": "Cape Town",
+        "longitude": 18.4232,
+        "latitude": -33.9258,
+        "geonames": 3369157
+      },
+      {
+        "name": "Bloemfontein",
+        "longitude": 26.214,
+        "latitude": -29.1211,
+        "geonames": 1018725
+      },
+      {
+        "name": "Johannesburg",
+        "longitude": 28.0436,
+        "latitude": -26.2023,
+        "geonames": 993800
+      }
+    ]
+  },
+  "counties": [
+    {
+      "id": "ke-area-b8b7044740504d30",
+      "name": "Nakuru County",
+      "population": 2162202,
+      "year": 2019
+    },
+    {
+      "id": "ke-area-642723945d5a9cc4",
+      "name": "Kiambu County",
+      "population": 2417735,
+      "year": 2019
+    },
+    {
+      "id": "ke-area-f0e009d05ef5ecdf",
+      "name": "Nairobi City County",
+      "population": 4397073,
+      "year": 2019
+    },
+    {
+      "id": "ke-area-b9c47dbdf0310c67",
+      "name": "Mombasa County",
+      "population": 1208333,
+      "year": 2019
+    }
+  ],
+  "provinces": [
+    {
+      "id": "za-eastern-cape",
+      "name": "Eastern Cape"
+    },
+    {
+      "id": "za-free-state",
+      "name": "Free State"
+    },
+    {
+      "id": "za-gauteng",
+      "name": "Gauteng"
+    },
+    {
+      "id": "za-kwazulu-natal",
+      "name": "KwaZulu-Natal"
+    },
+    {
+      "id": "za-limpopo",
+      "name": "Limpopo"
+    },
+    {
+      "id": "za-mpumalanga",
+      "name": "Mpumalanga"
+    },
+    {
+      "id": "za-northern-cape",
+      "name": "Northern Cape"
+    },
+    {
+      "id": "za-north-west",
+      "name": "North West"
+    },
+    {
+      "id": "za-western-cape",
+      "name": "Western Cape"
+    }
+  ],
+  "plants": [
+    {
+      "name": "Kendal",
+      "longitude": 28.9689,
+      "latitude": -26.088,
+      "category": "coal",
+      "capacityMW": 4116
+    },
+    {
+      "name": "Koeberg",
+      "longitude": 18.4281,
+      "latitude": -33.6737,
+      "category": "nuclear",
+      "capacityMW": 1934
+    },
+    {
+      "name": "Gariep",
+      "longitude": 25.504,
+      "latitude": -30.624,
+      "category": "hydro",
+      "capacityMW": 360
+    }
+  ],
+  "population": [
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "values": {
+        "2000": 30642890,
+        "2010": 41598567,
+        "2020": 52217334,
+        "2024": 56432944
+      }
+    },
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "values": {
+        "2000": 24000150,
+        "2010": 32390802,
+        "2020": 44457152,
+        "2024": 50015092
+      }
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "values": {
+        "2000": 34260139,
+        "2010": 44758488,
+        "2020": 60972798,
+        "2024": 68560157
+      }
+    }
+  ]
+}

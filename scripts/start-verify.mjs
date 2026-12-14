@@ -2,15 +2,13 @@ import { spawn } from "node:child_process";
 const port = process.env.VERIFY_PORT ?? "3100";
 const child = spawn(
   process.execPath,
-  ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", port],
+  ["scripts/start-local.mjs", "--port", port, "--dir", ".next-verify"],
   {
     stdio: "inherit",
+    windowsHide: true,
     env: {
       ...process.env,
-      CIVIC_DIST_DIR: ".next-verify",
-      APP_ORIGIN: "http://127.0.0.1:" + port,
       KNOWLEDGE_API_URL: process.env.KNOWLEDGE_API_URL ?? "",
-      OPENAI_API_KEY: "",
     },
   },
 );

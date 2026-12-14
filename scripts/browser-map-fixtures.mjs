@@ -107,3 +107,27 @@ export async function mockMapTiler(context, status = () => 200) {
     });
   });
 }
+
+/** Learning is the home view; reference-map tests start in "Explore data". */
+export async function startInExplore(context) {
+  await context.addInitScript(() => {
+    const key = "civic-teaching-canvas-v1";
+    if (!localStorage.getItem(key))
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          state: {
+            document: {
+              components: [],
+              connections: [],
+              selectedComponent: null,
+              selectedElement: null,
+              viewport: { x: 30, y: 30, zoom: 0.8 },
+            },
+            active: false,
+          },
+          version: 1,
+        }),
+      );
+  });
+}

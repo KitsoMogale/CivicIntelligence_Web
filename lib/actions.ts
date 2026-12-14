@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { teachingDocumentSchema } from "./teaching";
+import { modeSchema } from "./chat-request";
+export { modeSchema, contextSchema, chatRequestSchema } from "./chat-request";
 import { countries, datasets, entityById, entities } from "./knowledge";
 import { referenceArea, supportsCountryMode } from "./country-profiles";
 import { relationships } from "./knowledge";
@@ -15,15 +16,6 @@ import {
   filterSchema,
 } from "./canvas";
 
-export const modeSchema = z.enum([
-  "geographic",
-  "hierarchy",
-  "relationships",
-  "flow",
-  "data",
-  "compare",
-  "timeline",
-]);
 export const actionSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -183,40 +175,6 @@ export const replySchema = z
     sourceIds: z.array(z.string()).max(20),
   })
   .strict();
-export const contextSchema = z.object({
-  country: z.string().regex(/^[A-Z]{2}$/),
-  countryName: z.string().max(120),
-  domain: z.enum([
-    "government",
-    "economy",
-    "industry",
-    "infrastructure",
-    "law",
-    "society",
-  ]),
-  mode: modeSchema,
-  selectedEntity: z.string().nullable(),
-  visibleEntities: z.array(z.string()).max(2000),
-  region: z.string().nullable(),
-  camera: cameraSchema.optional(),
-  activeLayers: z.array(z.string().max(80)).max(20).optional(),
-  selectedLabel: z.string().max(180).nullable().optional(),
-});
-export const chatRequestSchema = z.object({
-  message: z.string().trim().min(1).max(2000),
-  context: contextSchema,
-  canvas: teachingDocumentSchema.optional(),
-  revision: z.number().int().nonnegative().optional(),
-  canvasActive: z.boolean().optional(),
-  history: z
-    .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().max(12000),
-      }),
-    )
-    .max(12),
-});
 export function validateActions(
   input: unknown,
   activeCountry = "ZA",

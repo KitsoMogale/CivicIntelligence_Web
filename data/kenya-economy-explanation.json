@@ -1,0 +1,441 @@
+{
+  "sources": [
+    {
+      "title": "IMF · What GDP measures",
+      "url": "https://www.imf.org/external/pubs/ft/fandd/basics/14_gdp.htm",
+      "date": null
+    },
+    {
+      "title": "KNBS · Gross County Product 2025",
+      "url": "https://repository.knbs.or.ke/entities/publication/7b86f948-dc7c-4862-952a-a18169e6d136",
+      "date": "2025 report · 2024 observation"
+    },
+    {
+      "title": "Kenya Ports Authority · Inland Container Depots",
+      "url": "https://www.kpa.co.ke/Ports/InlandContainerDepots",
+      "date": null
+    },
+    {
+      "title": "Kenya Railways · Naivasha inland container depot",
+      "url": "https://krc.co.ke/naivasha-inland-container-depot/",
+      "date": null
+    },
+    {
+      "title": "KNBS · County value-added shares, 2020–2024 average",
+      "url": "https://www.knbs.or.ke/wp-content/uploads/2025/12/2025-Gross-County-Product.pdf",
+      "date": "2025 report · 2020–2024 average"
+    },
+    {
+      "title": "geoBoundaries · Kenya county outlines",
+      "url": "https://www.geoboundaries.org/api/current/gbOpen/KEN/ADM1/",
+      "date": null
+    },
+    {
+      "title": "KNBS · Economic Survey 2026",
+      "url": "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf",
+      "date": "2026 report · 2025 observations"
+    },
+    {
+      "title": "KNBS · Economic Survey 2025",
+      "url": "https://www.knbs.or.ke/wp-content/uploads/2025/05/2025-Economic-Survey.pdf",
+      "date": "2025 report · 2024 observations"
+    },
+    {
+      "title": "Agriculture and Food Authority · Crop value chains",
+      "url": "https://www.afa.go.ke/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "Tea Board of Kenya · 2024 industry performance",
+      "url": "https://teaboard.or.ke/images/downloads/performance-highlights/TEA_INDUSTRY_PERFORMANCE_REPORT_2024.pdf",
+      "date": "2024 observations"
+    },
+    {
+      "title": "KTDA · Toror tea factory, Kericho",
+      "url": "https://ktdateas.com/toror-tea-factory/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "Kenya Flower Council · Floriculture sustainability assessment",
+      "url": "https://kenyaflowercouncil.org/images/KFC_FSA_Report_2024_Full_Web_Version.pdf",
+      "date": "2024 report"
+    },
+    {
+      "title": "Bamburi · Cement products and production locations",
+      "url": "https://bamburigroup.com/cement/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "Safaricom · FY2025 audited results, Kenya operations",
+      "url": "https://www.safaricom.co.ke/images/Downloads/FY25-Press-Release_May-9-2025.pdf",
+      "date": "Year ended 31 March 2025"
+    },
+    {
+      "title": "Kenya Tourism Board · Regional circuits",
+      "url": "https://tic.magicalkenya.com/circuits/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "KenGen · Olkaria geothermal steamfield",
+      "url": "https://www.kengen.co.ke/our-business/geothermal-development/reservoir-steamfield/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "TVET Authority · Accredited courses",
+      "url": "https://www.tveta.go.ke/tvet-courses/",
+      "date": "Accessed 22 November 2026"
+    },
+    {
+      "title": "TVET Authority · Limuru Technical and Vocational College",
+      "url": "https://www.tveta.go.ke/institution-details/?details=TVETA%2FPUBLIC%2FTVC%2F0025%2F2021",
+      "date": "Registry accessed 22 November 2026"
+    }
+  ],
+  "script": {
+    "title": "Kenya's economy, step by step",
+    "paragraphs": [
+      {
+        "id": "production",
+        "text": "Kenya’s economy connects farms, factories and services. Farmers supply food and export crops; manufacturers turn inputs into goods; and businesses provide transport, finance, communications and tourism. GDP measures the value of this production. To understand it, follow what businesses sell, how they connect and the work people do.",
+        "detail": "This is a broad economic explanation, not a ranking of every company. KNBS reports 4.6% real GDP growth in 2025. Sector size, growth, exports and employment answer different questions; a large export industry is not automatically the largest employer. The map uses selected documented activity areas and approximate city anchors.",
+        "sourceUrls": [
+          "https://www.imf.org/external/pubs/ft/fandd/basics/14_gdp.htm",
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf"
+        ]
+      },
+      {
+        "id": "farm-products",
+        "text": "Farming supplies food for Kenyan households and raw materials for other businesses. Maize and other food crops matter for everyday meals, while tea, coffee, flowers and fresh produce also earn income from overseas buyers. A crop’s harvest volume and its export earnings are different ways of measuring its importance.",
+        "detail": "These are selected important products, not a cross-product ranking: kilograms of tea cannot be compared directly with litres of milk or shillings earned from exports. Agriculture also includes livestock, forestry and fishing. The highlighted Kericho example and Naivasha city reference do not describe the location of every Kenyan farm.",
+        "sourceUrls": [
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf",
+          "https://www.afa.go.ke/",
+          "https://ktdateas.com/toror-tea-factory/",
+          "https://kenyaflowercouncil.org/images/KFC_FSA_Report_2024_Full_Web_Version.pdf"
+        ]
+      },
+      {
+        "id": "tea-chain",
+        "text": "Follow tea from a growing area such as Kericho. Leaves need collecting, processing, testing, packing and selling, so the business supports more than farm work. Toror, a KTDA-managed factory in Kericho, makes black tea. Kenya produced about 598 million kilograms of made tea in 2024.",
+        "detail": "The Tea Board reports 598.47 million kilograms of made tea for 2024; this is processed tea, not green-leaf weight, export volume or the latest harvest. Toror’s own description identifies production, field services, ICT and accounting departments. The coastward connection is a teaching schematic; it is not Toror’s surveyed shipping route or a measured shipment.",
+        "sourceUrls": [
+          "https://teaboard.or.ke/images/downloads/performance-highlights/TEA_INDUSTRY_PERFORMANCE_REPORT_2024.pdf",
+          "https://ktdateas.com/toror-tea-factory/",
+          "https://www.kpa.co.ke/Ports/InlandContainerDepots"
+        ]
+      },
+      {
+        "id": "flowers",
+        "text": "Around Naivasha, flower growing connects agriculture with a demanding delivery business. The product must be grown, graded, packed and kept in good condition until it reaches a buyer. That creates roles in cultivation, quality checks, cooling and logistics. Losing freshness can mean losing the sale.",
+        "detail": "The Kenya Flower Council documents the Naivasha flower-growing economy. The map links the growing-area city reference with Nairobi as a national logistics context, not an exact farm-to-airport route. Satellite imagery provides a setting; it does not measure flower output, worker numbers or the age and condition of an individual greenhouse.",
+        "sourceUrls": [
+          "https://kenyaflowercouncil.org/images/KFC_FSA_Report_2024_Full_Web_Version.pdf"
+        ]
+      },
+      {
+        "id": "manufacturing",
+        "text": "Manufacturing includes food and drink, clothing and building materials. It links Kenya’s farms, imported inputs and local customers. Bamburi is one concrete example: its cement business has production in Mombasa and a grinding plant at Athi River near Nairobi. Its products feed construction, which in turn needs builders, electricians and plumbers.",
+        "detail": "Bamburi documents cement production and its Athi River location. Nairobi and Mombasa markers are regional reference points, not factory entrances. Toror supplies a second named processing example. These businesses illustrate activities; they are not claimed to be Kenya’s two largest companies or a complete manufacturing inventory. Capacity, annual production and employment are separate measures.",
+        "sourceUrls": [
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf",
+          "https://bamburigroup.com/cement/",
+          "https://ktdateas.com/toror-tea-factory/"
+        ]
+      },
+      {
+        "id": "services",
+        "text": "An economy also produces things you cannot put in a shipping container: payments, communications, finance and professional help. Safaricom’s calls, data and M-PESA are familiar business examples. These services help other firms take payments and stay connected, so their effects spread beyond the service provider itself.",
+        "detail": "Safaricom’s audited FY2025 results distinguish Kenyan operations from Ethiopia and report voice, data and M-PESA services. M-PESA transaction value is money moving through a system, not the same thing as Safaricom revenue or Kenya’s GDP. Nairobi is a business reference point; it does not confine the company’s customers or national network to the city.",
+        "sourceUrls": [
+          "https://www.safaricom.co.ke/images/Downloads/FY25-Press-Release_May-9-2025.pdf",
+          "https://www.imf.org/external/pubs/ft/fandd/basics/14_gdp.htm"
+        ]
+      },
+      {
+        "id": "tourism",
+        "text": "Tourism connects places such as the coast and the Maasai Mara area with hotels, guides, transport, restaurants and suppliers. A visitor pays for an experience, but part of that spending also reaches other local businesses. Hospitality, communication, food preparation and conservation-related work all matter to this chain.",
+        "detail": "The Kenya Tourism Board identifies the coastal circuit and the Narok/Maasai Mara circuit. Narok’s county outline locates the wider area; it is not the Maasai Mara reserve boundary. Mombasa is a coastal city reference. No local tourist-job count, spending total or exclusive supply chain is inferred from these locations.",
+        "sourceUrls": [
+          "https://tic.magicalkenya.com/circuits/",
+          "https://www.tveta.go.ke/tvet-courses/"
+        ]
+      },
+      {
+        "id": "energy",
+        "text": "Power connects many of these activities: factories run machinery, flower businesses cool their products and digital services run networks. KenGen’s Olkaria geothermal operations near Naivasha show one source of that electricity. Producing power also needs technicians, engineers, maintenance and safety work.",
+        "detail": "KenGen describes steam collection, separation and reinjection at the Olkaria geothermal field, along with instrumentation and maintenance. The Naivasha marker locates the wider region, not a power-station entrance. The link towards Nairobi represents the relationship between electricity and business activity, not a traced transmission line, exclusive electricity supply or live dispatch.",
+        "sourceUrls": [
+          "https://www.kengen.co.ke/our-business/geothermal-development/reservoir-steamfield/",
+          "https://kenyaflowercouncil.org/images/KFC_FSA_Report_2024_Full_Web_Version.pdf",
+          "https://www.safaricom.co.ke/images/Downloads/FY25-Press-Release_May-9-2025.pdf"
+        ]
+      },
+      {
+        "id": "trade",
+        "text": "Businesses need ways to bring inputs in and sell products out. Mombasa’s port connects with inland depots at Nairobi and Naivasha. These links support handling, storage and onward transport. Goods can move in either direction, so the same gateway serves importers and exporters.",
+        "detail": "KPA and Kenya Railways document the port–inland-depot connections. Import and export arrows are qualitative schematics: their paths are not railway alignments and their widths do not measure trade volumes. Flowers also use air freight; this port diagram is not a claim that every Kenyan export leaves by sea.",
+        "sourceUrls": [
+          "https://www.kpa.co.ke/Ports/InlandContainerDepots",
+          "https://krc.co.ke/naivasha-inland-container-depot/"
+        ]
+      },
+      {
+        "id": "employment",
+        "text": "KNBS recorded about 21.6 million people in modern and informal employment in 2025, up from 20.8 million in 2024. This particular total leaves out small-scale agriculture. It tells us about recorded work across the economy; it does not tell us how many workers are in each town.",
+        "detail": "Source: KNBS Economic Survey 2026, employment chapter; 2024’s rounded total is also published in Economic Survey 2025. Values are rounded to one decimal million. Modern employment includes wage employees and recorded self-employed/unpaid family workers in the modern sector. The excluded small-scale agricultural workforce means this is not a count of all employed Kenyans or an unemployment rate. Frames are national observations only.",
+        "sourceUrls": [
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf",
+          "https://www.knbs.or.ke/wp-content/uploads/2025/05/2025-Economic-Survey.pdf"
+        ]
+      },
+      {
+        "id": "informal-work",
+        "text": "Big company names are only part of the picture. KNBS recorded about 18.1 million people working in the informal sector in 2025. Small shops, workshops and other small businesses matter alongside salaried work. Understanding jobs therefore means asking about earnings, security and working conditions as well as the total number.",
+        "detail": "The informal-sector figure is a subset of the 21.6 million modern-and-informal total, not an additional 18.1 million to add to it. Small-scale agriculture is excluded from the reported comparison. An informal job is not automatically an unemployed person, an illegal activity or a job with no skills. The map does not estimate local informal-worker density.",
+        "sourceUrls": [
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf"
+        ]
+      },
+      {
+        "id": "skills",
+        "text": "These industries need different abilities: crop care and food handling, welding and electrical work, hospitality, accounting and digital skills. Practical training and further study can connect people to that work. In Kiambu, for example, Limuru Technical and Vocational College lists training in electrical installation, welding, building, ICT and supply-chain management.",
+        "detail": "The TVET Authority register verifies the college’s county and listed courses; its exact campus location is not plotted. Course examples show routes to relevant skills, not a ranking of skills shortages, current vacancies or guaranteed employment. Industry tasks come from the documented business examples; skills and jobs are not estimated from population or educational enrolment.",
+        "sourceUrls": [
+          "https://www.tveta.go.ke/institution-details/?details=TVETA%2FPUBLIC%2FTVC%2F0025%2F2021",
+          "https://www.tveta.go.ke/tvet-courses/",
+          "https://ktdateas.com/toror-tea-factory/",
+          "https://www.kengen.co.ke/our-business/geothermal-development/reservoir-steamfield/"
+        ]
+      },
+      {
+        "id": "economic-geography",
+        "text": "The activities we have followed help explain why economic output is uneven across Kenya. Nairobi records a large share of production, while other counties have their own mixtures of farming, industry and services. This county map compares measured production shares; it does not rank workers’ skills, pay or living standards.",
+        "detail": "KNBS reports Nairobi’s share of national gross value added as 27.4% in 2024. The map uses separate 2020–2024 average shares: Nairobi 27.5%, Kiambu 5.6%, Nakuru 5.1% and Mombasa 4.8%. Only four selected counties are shaded; others are not zero. GVA is production after intermediate inputs; GDP also includes product taxes less subsidies. These are not household incomes or job shares.",
+        "sourceUrls": [
+          "https://repository.knbs.or.ke/entities/publication/7b86f948-dc7c-4862-952a-a18169e6d136",
+          "https://www.knbs.or.ke/wp-content/uploads/2025/12/2025-Gross-County-Product.pdf",
+          "https://www.imf.org/external/pubs/ft/fandd/basics/14_gdp.htm"
+        ]
+      },
+      {
+        "id": "business-connections",
+        "text": "A producer needs more than a good product. Fresh flowers need careful handling, factories need dependable inputs and power, and sellers need affordable access to customers. Distance is part of that picture, but delays, quality and costs matter too. Try finding the coastal gateway that connects the inland businesses to sea trade.",
+        "detail": "The measurable line is straight-line geographic distance between approximate city anchors. It is not road length, journey time, freight cost or a current congestion estimate. The handling and power examples come from the flower and geothermal sources; the port task follows KPA’s documented connections. No current shortage, outage or measured cost increase is claimed without a dated observation.",
+        "sourceUrls": [
+          "https://www.kpa.co.ke/Ports/InlandContainerDepots",
+          "https://kenyaflowercouncil.org/images/KFC_FSA_Report_2024_Full_Web_Version.pdf",
+          "https://www.kengen.co.ke/our-business/geothermal-development/reservoir-steamfield/"
+        ]
+      },
+      {
+        "id": "recap",
+        "text": "Kenya’s economy makes more sense when we connect what is produced, the businesses around it and the work it creates. Farming, manufacturing and services support one another through power, skills, transport and markets. GDP describes production; understanding people’s experience also needs evidence about jobs, earnings and working conditions.",
+        "detail": "The lesson uses dated national employment counts, county value-added shares and documented business examples. They have different scopes and dates. City anchors and schematic arrows locate and explain the examples; they are not a complete company register, employment survey or surveyed infrastructure map.",
+        "sourceUrls": [
+          "https://www.imf.org/external/pubs/ft/fandd/basics/14_gdp.htm",
+          "https://www.knbs.or.ke/wp-content/uploads/2026/04/2026-Economic-Survey.pdf",
+          "https://www.kpa.co.ke/Ports/InlandContainerDepots",
+          "https://www.tveta.go.ke/tvet-courses/"
+        ]
+      }
+    ]
+  },
+  "storyboard": {
+    "sections": [
+      {
+        "id": "economy-production",
+        "title": "What keeps the economy moving?",
+        "goal": "Recognise the main kinds of production and how they connect.",
+        "paragraphs": ["production"],
+        "visualPurpose": "Locate the selected farming, business and trade examples before following their connections.",
+        "visualKind": "map",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-farm-products",
+        "title": "Farms supply more than export crops",
+        "goal": "Distinguish food production from export-oriented farming.",
+        "paragraphs": ["farm-products"],
+        "visualPurpose": "Connect the country’s farm products to the documented tea and flower examples without inventing a land-use or employment heatmap.",
+        "visualKind": "panel",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-tea-chain",
+        "title": "Tea creates work beyond the farm",
+        "goal": "Follow how processing, logistics and business services add work around one product.",
+        "paragraphs": ["tea-chain"],
+        "visualPurpose": "Highlight the real Kericho county and connect its documented tea example to the coastal trading gateway beside a farm-to-sale flow.",
+        "visualKind": "diagram",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-flowers",
+        "title": "Flowers depend on a whole delivery chain",
+        "goal": "Understand why product quality and handling are part of a farming business.",
+        "paragraphs": ["flowers"],
+        "visualPurpose": "Explore the Naivasha setting with satellite imagery and a short handling-chain diagram; keep exact farms and routes unspecified.",
+        "visualKind": "diagram",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-manufacturing",
+        "title": "Factories turn inputs into useful goods",
+        "goal": "Connect manufacturing products to suppliers, customers and practical jobs.",
+        "paragraphs": ["manufacturing"],
+        "visualPurpose": "Show the two documented industrial regions and inspect a short business/product table, with a schematic manufacturing connection.",
+        "visualKind": "panel",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-services",
+        "title": "Some businesses sell a service",
+        "goal": "Recognise services as production and understand their links to other businesses.",
+        "paragraphs": ["services"],
+        "visualPurpose": "Focus on Nairobi with a services callout and links to other business locations; avoid presenting a headquarters point as a coverage map.",
+        "visualKind": "map",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-tourism",
+        "title": "Visitor spending supports many businesses",
+        "goal": "Follow how one service supports a wider set of local jobs and suppliers.",
+        "paragraphs": ["tourism"],
+        "visualPurpose": "Compare the sourced Narok tourism area with the coast, using callouts that explain the different work rather than population.",
+        "visualKind": "map",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-energy",
+        "title": "Electricity is an input to production",
+        "goal": "Understand energy as a shared input and a source of technical work.",
+        "paragraphs": ["energy"],
+        "visualPurpose": "Connect the documented geothermal region to business activity beside a steam-to-electricity-to-production flow.",
+        "visualKind": "diagram",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-trade",
+        "title": "Trade connects producers with markets",
+        "goal": "Understand the economic purpose of ports, inland depots and two-way trade.",
+        "paragraphs": ["trade"],
+        "visualPurpose": "Reveal import and export connections with different colours and directions around the real reference cities.",
+        "visualKind": "map",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-employment",
+        "title": "How many people are working?",
+        "goal": "Read a dated employment total together with the limits of what it counts.",
+        "paragraphs": ["employment"],
+        "visualPurpose": "Show two national employment observations with a year slider and matching chart; keep business places as context, without distributing national jobs across counties.",
+        "visualKind": "chart",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-informal-work",
+        "title": "Most recorded work is outside big firms",
+        "goal": "Distinguish informal work from unemployment and from an additional job total.",
+        "paragraphs": ["informal-work"],
+        "visualPurpose": "Switch the national map and chart to the informal subset while retaining the same employment scope and years.",
+        "visualKind": "chart",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-skills",
+        "title": "Different work needs different skills",
+        "goal": "Connect real production tasks with relevant skills and a verified training example.",
+        "paragraphs": ["skills"],
+        "visualPurpose": "Highlight Kiambu and use linked skills rows to relate the training example to manufacturing, agriculture, services and tourism.",
+        "visualKind": "panel",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-economic-geography",
+        "title": "Production is concentrated in some places",
+        "goal": "Connect the businesses in the story to a sourced picture of where production is recorded.",
+        "paragraphs": ["economic-geography"],
+        "visualPurpose": "Use the actual county choropleth and linked ranking to compare production shares, without comparing them with unrelated population counts.",
+        "visualKind": "chart",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-business-connections",
+        "title": "What can make a business struggle?",
+        "goal": "Connect the practical needs of different businesses rather than treating industries as isolated lists.",
+        "paragraphs": ["business-connections"],
+        "visualPurpose": "Keep the trade connections visible, add a movable geographic measurement and ask the learner to find Mombasa on the map.",
+        "visualKind": "map",
+        "points": [],
+        "recap": false
+      },
+      {
+        "id": "economy-recap",
+        "title": "Follow products, businesses and work",
+        "goal": "Bring production, business connections, jobs and skills into one economic explanation.",
+        "paragraphs": ["recap"],
+        "visualPurpose": "Return to the selected production areas and trade connections, with three takeaways that answer the original economy question.",
+        "visualKind": "map",
+        "points": [
+          "Kenya produces farm goods, manufactured products and services that support one another.",
+          "Business connections create work in processing, transport, power, finance and trade.",
+          "Job totals, working conditions and relevant skills explain more than GDP alone."
+        ],
+        "recap": true
+      }
+    ]
+  },
+  "countyShares": [
+    {
+      "name": "Nairobi City County",
+      "value": 27.5
+    },
+    {
+      "name": "Kiambu County",
+      "value": 5.6
+    },
+    {
+      "name": "Nakuru County",
+      "value": 5.1
+    },
+    {
+      "name": "Mombasa County",
+      "value": 4.8
+    }
+  ],
+  "regions": {
+    "Kericho": "ke-area-e05bd43c64277586",
+    "Narok": "ke-area-c71d51ca2e565237",
+    "Kiambu": "ke-area-642723945d5a9cc4"
+  },
+  "employment": [
+    {
+      "year": "2024",
+      "total": 20.8,
+      "informal": 17.4
+    },
+    {
+      "year": "2025",
+      "total": 21.6,
+      "informal": 18.1
+    }
+  ],
+  "employmentUnit": "million workers; excludes small-scale agriculture",
+  "tea": {
+    "year": "2024",
+    "millionKg": 598.47
+  }
+}

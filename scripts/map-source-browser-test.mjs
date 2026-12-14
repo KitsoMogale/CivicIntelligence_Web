@@ -1,7 +1,7 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { mockStreetTiles } from "./browser-map-fixtures.mjs";
+import { mockStreetTiles, startInExplore } from "./browser-map-fixtures.mjs";
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3100";
 const catalog = JSON.parse(await fs.readFile("data/knowledge.json", "utf8"));
 const metrics = JSON.parse(
@@ -31,6 +31,7 @@ try {
     viewport: { width: 1440, height: 1100 },
     reducedMotion: "reduce",
   });
+  await startInExplore(context);
   await mockStreetTiles(context);
   page = await context.newPage();
   page.setDefaultTimeout(90000);

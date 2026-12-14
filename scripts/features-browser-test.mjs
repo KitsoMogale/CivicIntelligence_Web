@@ -1,4 +1,4 @@
-import { mockStreetTiles } from "./browser-map-fixtures.mjs";
+import { mockStreetTiles, startInExplore } from "./browser-map-fixtures.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -59,6 +59,7 @@ try {
     acceptDownloads: true,
     reducedMotion: "reduce",
   });
+  await startInExplore(context);
   await open(context);
   await layers();
   await page
@@ -269,6 +270,7 @@ try {
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  await startInExplore(mobile);
   await open(mobile);
   await page.getByLabel("Canvas layout", { exact: true }).selectOption("split");
   const mobileDivider = page.getByRole("separator", {

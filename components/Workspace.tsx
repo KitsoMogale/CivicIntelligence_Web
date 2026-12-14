@@ -105,10 +105,7 @@ const InvestigationsDialog = dynamic(() => import("./InvestigationsDialog"), {
   ssr: false,
 });
 const ReportDialog = dynamic(() => import("./ReportDialog"), { ssr: false });
-const TeachingCanvas = dynamic(() => import("./TeachingCanvas"), {
-  ssr: false,
-  loading: Loading,
-});
+import LearnView from "./LearnView";
 const domainIcons = {
   government: Landmark,
   economy: TrendingUp,
@@ -134,6 +131,8 @@ type Saved = {
 };
 export default function Workspace() {
   const teaching = useTeaching();
+  const learning = teaching.active;
+  const pendingQuestion = teaching.question;
   const s = useExplorer(),
     [navOpen, setNavOpen] = useState(false),
     [aiOpen, setAiOpen] = useState(false),
@@ -169,8 +168,12 @@ export default function Workspace() {
     if (searchOpen) searchInput.current?.focus();
   }, [searchOpen]);
   useEffect(() => {
+    if (pendingQuestion) setAiOpen(true);
+  }, [pendingQuestion]);
+  useEffect(() => {
     setMounted(true);
-    setAiOpen(window.innerWidth > 760);
+    // In Learn the AI teacher opens from its icon; Explore keeps it open on wide screens.
+    setAiOpen(!useTeaching.getState().active && window.innerWidth > 760);
     try {
       setSaved(readInvestigations());
     } catch {}
@@ -277,7 +280,13 @@ export default function Workspace() {
       </div>
     );
   return (
-    <div className={"app-shell " + (!aiOpen ? "assistant-hidden" : "")}>
+    <div
+      className={
+        "app-shell " +
+        (!aiOpen ? "assistant-hidden " : "") +
+        (learning ? "is-learning" : "")
+      }
+    >
       <header className="app-header">
         <Link href="/" className="brand" aria-label="Civic Intelligence home">
           <span className="brand-mark">
@@ -288,73 +297,114 @@ export default function Workspace() {
             <small>THE WORLD, CONNECTED.</small>
           </span>
         </Link>
-        <div className="header-trail">
-          <span>Workspace</span>
-          <ChevronRight size={12} />
-          <strong>World explorer</strong>
-        </div>
-        <div className="global-search">
-          <Search
-            size={15}
-            onClick={() => {
-              setSearchOpen(true);
-              searchInput.current?.focus();
-            }}
-          />
-          <input
-            ref={searchInput}
-            placeholder="Search the knowledge base…"
-            aria-label="Search knowledge"
-            value={query}
-            onFocus={() => setSearchOpen(true)}
+        <div className="country-select header-country">
+          <Globe2 size={16} />
+          <select
+            aria-label="Select country"
+            value={s.country.code}
             onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchOpen(true);
+              s.selectCountry(
+                countryList.find((c) => c.code === e.target.value)!,
+              );
+              setExpandedDomain(null);
             }}
-          />
-          <kbd>Ctrl K</kbd>
-          {searchOpen && (
-            <>
-              <button
-                className="search-dismiss"
-                aria-label="Dismiss search"
-                onClick={() => setSearchOpen(false)}
-              />
-              <div className="search-results">
-                <span className="tiny-label">
-                  {query ? "SEARCH RESULTS" : "EXPLORE SOUTH AFRICA"}
-                </span>
-                {results.length ? (
-                  results.map((e) => (
-                    <button
-                      key={e.id}
-                      onClick={() => {
-                        s.selectDomain(e.domain);
-                        s.openEntity(e.id);
-                        setSearchOpen(false);
-                        setAiOpen(true);
-                        setQuery("");
-                      }}
-                    >
-                      <BookOpen size={15} />
-                      <span>
-                        <strong>{e.name}</strong>
-                        <small>{e.type}</small>
-                      </span>
-                      <ArrowUpRight size={13} />
-                    </button>
-                  ))
-                ) : (
-                  <p>No matching records in this country’s seed.</p>
-                )}
-              </div>
-            </>
-          )}
+          >
+            {countryList.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={13} />
         </div>
+        <div className="view-switch" role="tablist" aria-label="Choose a view">
+          <button
+            role="tab"
+            aria-selected={learning}
+            className={learning ? "active" : ""}
+            onClick={() => teaching.setActive(true)}
+          >
+            <Sparkles size={14} /> Learn
+          </button>
+          <button
+            role="tab"
+            aria-selected={!learning}
+            className={!learning ? "active" : ""}
+            onClick={() => teaching.setActive(false)}
+            title="Reference maps, curated records and statistics"
+          >
+            <Layers3 size={14} /> Explore data
+          </button>
+        </div>
+        {!learning && (
+          <div className="global-search">
+            <Search
+              size={15}
+              onClick={() => {
+                setSearchOpen(true);
+                searchInput.current?.focus();
+              }}
+            />
+            <input
+              ref={searchInput}
+              placeholder="Search the knowledge base…"
+              aria-label="Search knowledge"
+              value={query}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+            />
+            <kbd>Ctrl K</kbd>
+            {searchOpen && (
+              <>
+                <button
+                  className="search-dismiss"
+                  aria-label="Dismiss search"
+                  onClick={() => setSearchOpen(false)}
+                />
+                <div className="search-results">
+                  <span className="tiny-label">
+                    {query ? "SEARCH RESULTS" : "EXPLORE SOUTH AFRICA"}
+                  </span>
+                  {results.length ? (
+                    results.map((e) => (
+                      <button
+                        key={e.id}
+                        onClick={() => {
+                          s.selectDomain(e.domain);
+                          s.openEntity(e.id);
+                          setSearchOpen(false);
+                          setAiOpen(true);
+                          setQuery("");
+                        }}
+                      >
+                        <BookOpen size={15} />
+                        <span>
+                          <strong>{e.name}</strong>
+                          <small>{e.type}</small>
+                        </span>
+                        <ArrowUpRight size={13} />
+                      </button>
+                    ))
+                  ) : (
+                    <p>No matching records in this country’s seed.</p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <div className="header-actions">
-          <span className="build-badge">
-            <span className="live-dot" /> EXPLORATION WORKSPACE
-          </span>
+          <button
+            className={"icon-button " + (aiOpen ? "mint" : "")}
+            aria-label={aiOpen ? "Hide assistant" : "Open assistant"}
+            title={aiOpen ? "Hide AI teacher" : "Open AI teacher"}
+            onClick={() => setAiOpen(!aiOpen)}
+          >
+            <PanelRightClose size={17} />
+          </button>
           <button
             className="icon-button"
             aria-label="How to explore"
@@ -362,445 +412,430 @@ export default function Workspace() {
           >
             <CircleHelp size={18} />
           </button>
-          <span className="avatar">CI</span>
         </div>
       </header>
       <div className="workspace-body">
-        <nav className="icon-rail" aria-label="Workspace tools">
-          <button
-            className="rail-active"
-            aria-label="World explorer"
-            onClick={() => s.setMode("geographic")}
-          >
-            <Compass size={20} />
-          </button>
-          <button
-            aria-label="Saved explorations"
-            onClick={() => setSavedOpen(true)}
-          >
-            <Bookmark size={19} />
-          </button>
-          <button
-            disabled={
-              !profile.comparisonIndicators.length &&
-              !supportsCountryMode(s.country.code, "data")
-            }
-            aria-label="View population data"
-            onClick={() => {
-              if (supportsCountryMode(s.country.code, "data"))
-                s.selectDomain("society");
-              else s.setMode("compare");
-            }}
-          >
-            <ChartNoAxesCombined size={19} />
-          </button>
-          <div className="rail-spacer" />
-          <Link
-            href="/directory"
-            className="rail-link"
-            aria-label="South African directory"
-            title="South African directory"
-          >
-            <BookOpen size={18} />
-          </Link>
-          <Link
-            href="/review"
-            className="rail-link"
-            aria-label="Source review"
-            title="Source review"
-          >
-            <ShieldCheck size={18} />
-          </Link>
-          <button aria-label="Workspace help" onClick={() => setHelp(true)}>
-            <CircleHelp size={19} />
-          </button>
-          <button
-            aria-label="Reset workspace"
-            onClick={() => {
-              s.reset();
-              setNotice("Workspace reset to South Africa");
-            }}
-          >
-            <RotateCcw size={17} />
-          </button>
-        </nav>
-        {navOpen && (
+        {!learning && (
+          <nav className="icon-rail" aria-label="Workspace tools">
+            <button
+              className="rail-active"
+              aria-label="World explorer"
+              onClick={() => s.setMode("geographic")}
+            >
+              <Compass size={20} />
+            </button>
+            <button
+              aria-label="Saved explorations"
+              onClick={() => setSavedOpen(true)}
+            >
+              <Bookmark size={19} />
+            </button>
+            <button
+              disabled={
+                !profile.comparisonIndicators.length &&
+                !supportsCountryMode(s.country.code, "data")
+              }
+              aria-label="View population data"
+              onClick={() => {
+                if (supportsCountryMode(s.country.code, "data"))
+                  s.selectDomain("society");
+                else s.setMode("compare");
+              }}
+            >
+              <ChartNoAxesCombined size={19} />
+            </button>
+            <div className="rail-spacer" />
+            <Link
+              href="/directory"
+              className="rail-link"
+              aria-label="South African directory"
+              title="South African directory"
+            >
+              <BookOpen size={18} />
+            </Link>
+            <Link
+              href="/review"
+              className="rail-link"
+              aria-label="Source review"
+              title="Source review"
+            >
+              <ShieldCheck size={18} />
+            </Link>
+            <button aria-label="Workspace help" onClick={() => setHelp(true)}>
+              <CircleHelp size={19} />
+            </button>
+            <button
+              aria-label="Reset workspace"
+              onClick={() => {
+                s.reset();
+                setNotice("Workspace reset to South Africa");
+              }}
+            >
+              <RotateCcw size={17} />
+            </button>
+          </nav>
+        )}
+        {!learning && navOpen && (
           <button
             className="mobile-scrim"
             onClick={() => setNavOpen(false)}
             aria-label="Close navigation"
           />
         )}
-        <aside
-          className={"knowledge-sidebar " + (navOpen ? "is-open" : "")}
-          aria-label="Knowledge explorer"
-        >
-          <div className="sidebar-title">
-            <span>EXPLORER</span>
+        {!learning && (
+          <aside
+            className={"knowledge-sidebar " + (navOpen ? "is-open" : "")}
+            aria-label="Knowledge explorer"
+          >
+            <div className="sidebar-title">
+              <span>EXPLORER</span>
+              <button
+                className="icon-button"
+                onClick={() => setNavOpen(false)}
+                aria-label="Close navigation"
+              >
+                <PanelLeftClose size={15} />
+              </button>
+            </div>
             <button
-              className="icon-button"
-              onClick={() => setNavOpen(false)}
-              aria-label="Close navigation"
+              className="country-coverage"
+              aria-label="Country structure and coverage"
+              onClick={() => setProfileOpen(true)}
             >
-              <PanelLeftClose size={15} />
+              <span className="coverage-dot" />
+              {countryCoverage(s.country.code)}
             </button>
-          </div>
-          <div className="country-select">
-            <Globe2 size={17} />
-            <select
-              aria-label="Select country"
-              value={s.country.code}
-              onChange={(e) => {
-                s.selectCountry(
-                  countryList.find((c) => c.code === e.target.value)!,
-                );
-                setExpandedDomain(null);
+            <button
+              className={
+                "world-overview " + (s.mode === "geographic" ? "selected" : "")
+              }
+              onClick={() => {
+                s.setMode("geographic");
+                setNavOpen(false);
               }}
             >
-              {countryList.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
-          </div>
-          <button
-            className="country-coverage"
-            aria-label="Country structure and coverage"
-            onClick={() => setProfileOpen(true)}
-          >
-            <span className="coverage-dot" />
-            {countryCoverage(s.country.code)}
-          </button>
-          <button
-            className={
-              "world-overview " + (s.mode === "geographic" ? "selected" : "")
-            }
-            onClick={() => {
-              s.setMode("geographic");
-              setNavOpen(false);
-            }}
-          >
-            <Globe2 size={16} />
-            <span>Country overview</span>
-            <ArrowUpRight size={13} />
-          </button>
-          <div className="sidebar-divider" />
-          <div className="sidebar-section-label">
-            KNOWLEDGE DOMAINS{" "}
-            <span>
-              {String(Object.keys(profile.domainRoots).length).padStart(2, "0")}
-            </span>
-          </div>
-          <div className="domain-list">
-            {domains.map((base) => {
-              const d = countryDomain(s.country.code, base.id);
-              const Icon = domainIcons[d.id];
-              const active =
-                s.domain === d.id &&
-                !["geographic", "compare", "timeline"].includes(s.mode);
-              return (
-                <div key={d.id}>
-                  <button
-                    disabled={!domainRoot(s.country.code, d.id)}
-                    className={"domain-button " + (active ? "active" : "")}
-                    onClick={() => domainSelect(d.id)}
-                  >
-                    <Icon size={16} />
-                    <span>{d.name}</span>
-                    {expandedDomain === d.id ? (
-                      <ChevronDown size={13} />
-                    ) : (
-                      <ChevronRight size={13} />
-                    )}
-                  </button>
-                  {expandedDomain === d.id &&
-                    domainRoot(s.country.code, d.id) && (
-                      <KnowledgeTree
-                        key={s.country.code + "-" + d.id}
-                        domain={d.id}
-                        root={d.root}
-                        onSelect={() => setAiOpen(true)}
-                      />
-                    )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="sidebar-bottom">
-            <div className="seed-card">
-              <span className="seed-card-icon">
-                <Layers3 size={18} />
+              <Globe2 size={16} />
+              <span>Country overview</span>
+              <ArrowUpRight size={13} />
+            </button>
+            <div className="sidebar-divider" />
+            <div className="sidebar-section-label">
+              KNOWLEDGE DOMAINS{" "}
+              <span>
+                {String(Object.keys(profile.domainRoots).length).padStart(
+                  2,
+                  "0",
+                )}
               </span>
-              <strong>A starting point for discovery.</strong>
-              <p>
-                Follow a company to its operations, compare countries, or
-                explore the available administrative map.
-              </p>
-              <button onClick={() => setHelp(true)}>
-                About this workspace <ArrowUpRight size={12} />
-              </button>
             </div>
-            <div className="sidebar-footer">
-              <span className="live-dot" /> CURATED KNOWLEDGE <span>v0.2</span>
+            <div className="domain-list">
+              {domains.map((base) => {
+                const d = countryDomain(s.country.code, base.id);
+                const Icon = domainIcons[d.id];
+                const active =
+                  s.domain === d.id &&
+                  !["geographic", "compare", "timeline"].includes(s.mode);
+                return (
+                  <div key={d.id}>
+                    <button
+                      disabled={!domainRoot(s.country.code, d.id)}
+                      className={"domain-button " + (active ? "active" : "")}
+                      onClick={() => domainSelect(d.id)}
+                    >
+                      <Icon size={16} />
+                      <span>{d.name}</span>
+                      {expandedDomain === d.id ? (
+                        <ChevronDown size={13} />
+                      ) : (
+                        <ChevronRight size={13} />
+                      )}
+                    </button>
+                    {expandedDomain === d.id &&
+                      domainRoot(s.country.code, d.id) && (
+                        <KnowledgeTree
+                          key={s.country.code + "-" + d.id}
+                          domain={d.id}
+                          root={d.root}
+                          onSelect={() => setAiOpen(true)}
+                        />
+                      )}
+                  </div>
+                );
+              })}
             </div>
-          </div>
-        </aside>
-        <main className="main-workspace">
-          <div className="workspace-toolbar">
-            <div className="breadcrumb">
-              <button
-                className="icon-button mobile-nav-toggle"
-                onClick={() => setNavOpen(true)}
-                aria-label="Open knowledge explorer"
-              >
-                <Menu size={17} />
-              </button>
-              <button
-                className="icon-button"
-                disabled={!s.past.length}
-                onClick={s.back}
-                aria-label="Back"
-              >
-                <ArrowLeft size={15} />
-              </button>
-              <button
-                className="icon-button"
-                disabled={!s.future.length}
-                onClick={s.forward}
-                aria-label="Forward"
-              >
-                <ArrowRight size={15} />
-              </button>
-              <span className="toolbar-divider" />
-              <button
-                onClick={() =>
-                  s.applyActions([
-                    {
-                      type: "SET_VISUALIZATION_MODE",
-                      payload: { mode: "geographic" },
-                    },
-                    {
-                      type: "FLY_TO",
-                      payload: {
-                        center: [15, 5],
-                        zoom: 1.5,
-                        bearing: 0,
-                        pitch: 0,
-                      },
-                    },
-                  ])
-                }
-              >
-                World
-              </button>
-              <ChevronRight size={11} />
-              <span>{s.country.continent}</span>
-              <ChevronRight size={11} />
-              <button
-                onClick={() =>
-                  s.navigate(
-                    {
-                      region: null,
-                      mode: "geographic",
-                      camera: {
-                        center: s.country.center,
-                        zoom: s.country.zoom,
-                        bearing: 0,
-                        pitch: 0,
-                      },
-                    },
-                    "Country breadcrumb",
-                  )
-                }
-              >
-                {s.country.name}
-              </button>
-              {s.region && (
-                <>
-                  <ChevronRight size={11} />
-                  <strong>{entityById(s.region)?.name}</strong>
-                </>
-              )}
-            </div>
-            <div className="workspace-actions">
-              <button
-                className="icon-button"
-                aria-label="Export visual report"
-                title="Export visual report"
-                onClick={() => setReportOpen(true)}
-              >
-                <FileText size={15} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Save exploration"
-                title="Save exploration"
-                onClick={save}
-              >
-                <Bookmark size={15} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Export knowledge snapshot"
-                title="Export JSON snapshot"
-                onClick={exportView}
-              >
-                <ArrowDownToLine size={15} />
-              </button>
-              <button
-                className={"icon-button " + (aiOpen ? "mint" : "")}
-                aria-label={aiOpen ? "Hide assistant" : "Open assistant"}
-                onClick={() => setAiOpen(!aiOpen)}
-              >
-                <PanelRightClose size={16} />
-              </button>
-            </div>
-          </div>
-          <div className="workspace-heading">
-            <div>
-              <span className="eyebrow">WORLD KNOWLEDGE CANVAS</span>
-              <h1>
-                {s.country.name}
-                <span className="country-code">{s.country.code}</span>
-              </h1>
-              <p>
-                {s.mode === "geographic"
-                  ? "Every place has a story. Explore how it connects."
-                  : s.mode === "compare"
-                    ? "Compare countries using shared indicators and years."
-                    : s.mode === "timeline"
-                      ? "Follow source-linked events through time."
-                      : currentDomain.caption}
-              </p>
-            </div>
-            <button className="outline-button" onClick={() => setAiOpen(true)}>
-              <Sparkles size={14} />
-              <span>Explore with AI</span>
-            </button>
-          </div>
-          <div className="view-bar">
-            <button
-              className={"teaching-toggle " + (teaching.active ? "active" : "")}
-              aria-pressed={teaching.active}
-              onClick={() => teaching.setActive(!teaching.active)}
-            >
-              <Sparkles size={14} /> Teaching canvas
-            </button>
-            <div
-              className="view-tabs"
-              role="tablist"
-              aria-label="Visualization mode"
-            >
-              {modes.map((m) => (
-                <button
-                  role="tab"
-                  aria-selected={!teaching.active && s.mode === m.id}
-                  disabled={!supportsCountryMode(s.country.code, m.id)}
-                  key={m.id}
-                  onClick={() => {
-                    teaching.setActive(false);
-                    s.setMode(m.id);
-                  }}
-                  className={s.mode === m.id ? "active" : ""}
-                >
-                  <m.icon size={14} />
-                  <span>{m.label}</span>
-                </button>
-              ))}
-            </div>
-            <button className="fit-button" onClick={s.fit}>
-              <Expand size={14} />
-              <span>Fit view</span>
-            </button>
-          </div>
-          {!teaching.active && <CanvasTools />}
-          <div
-            hidden={teaching.active}
-            style={
-              {
-                "--split-ratio": s.splitRatio + "%",
-              } as import("react").CSSProperties
-            }
-            className={
-              "canvas-container " +
-              (s.layout === "split"
-                ? "has-canvas-split"
-                : s.layout === "overlay" && s.mode !== "geographic"
-                  ? "has-canvas-overlay"
-                  : "")
-            }
-          >
-            <div
-              className="persistent-map"
-              hidden={s.mode !== "geographic" && s.layout === "single"}
-            >
-              <WorldMap />
-            </div>
-            {s.layout === "split" && <SplitDivider />}
-            <div
-              className={
-                s.layout === "split"
-                  ? "canvas-split-view"
-                  : s.mode !== "geographic" && s.layout === "overlay"
-                    ? "canvas-floating-view"
-                    : "canvas-main-view"
-              }
-            >
-              {s.layout === "overlay" && s.mode !== "geographic" && (
-                <button
-                  className="icon-button canvas-overlay-close"
-                  aria-label="Close canvas overlay"
-                  onClick={() => s.setMode("geographic")}
-                >
-                  <X size={16} />
-                </button>
-              )}
-              {s.mode === "geographic" ? null : s.mode === "compare" ? (
-                <ComparisonCanvas />
-              ) : s.mode === "timeline" ? (
-                <TimelineCanvas />
-              ) : s.mode === "data" ? (
-                <DataCanvas />
-              ) : s.mode === "relationships" ? (
-                <RelationshipCanvas />
-              ) : (
-                <GraphCanvas />
-              )}
-            </div>
-            {!["geographic", "data", "compare", "timeline"].includes(
-              s.mode,
-            ) && (
-              <div className="canvas-caption">
-                <span className="live-dot" />
-                {currentDomain.short} <span>·</span>{" "}
-                {s.mode === "flow"
-                  ? "Simplified functional flow"
-                  : s.mode === "relationships"
-                    ? "Sourced connections"
-                    : "Exploratory structure"}
-                <span className="caption-hint">
-                  Click an entity to investigate
+            <div className="sidebar-bottom">
+              <div className="seed-card">
+                <span className="seed-card-icon">
+                  <Layers3 size={18} />
                 </span>
+                <strong>A starting point for discovery.</strong>
+                <p>
+                  Follow a company to its operations, compare countries, or
+                  explore the available administrative map.
+                </p>
+                <button onClick={() => setHelp(true)}>
+                  About this workspace <ArrowUpRight size={12} />
+                </button>
               </div>
-            )}
-          </div>
-          {teaching.active && <TeachingCanvas />}
-          <footer className="canvas-footer">
-            <span>
-              <ShieldCheck size={12} /> Independent exploration · source
-              references included
-            </span>
-            <span>
-              {profile.institutions === "not-curated"
-                ? "REFERENCE COVERAGE"
-                : "CURATED COUNTRY PROFILE"}{" "}
-              <span className="footer-dot" /> {s.mode.toUpperCase()}
-            </span>
-          </footer>
+              <div className="sidebar-footer">
+                <span className="live-dot" /> CURATED KNOWLEDGE{" "}
+                <span>v0.2</span>
+              </div>
+            </div>
+          </aside>
+        )}
+        <main className="main-workspace">
+          {learning ? (
+            <LearnView
+              aiOpen={aiOpen}
+              openAi={() => setAiOpen(true)}
+              closeAi={() => setAiOpen(false)}
+            />
+          ) : (
+            <>
+              <div className="workspace-toolbar">
+                <div className="breadcrumb">
+                  <button
+                    className="icon-button mobile-nav-toggle"
+                    onClick={() => setNavOpen(true)}
+                    aria-label="Open knowledge explorer"
+                  >
+                    <Menu size={17} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={!s.past.length}
+                    onClick={s.back}
+                    aria-label="Back"
+                  >
+                    <ArrowLeft size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={!s.future.length}
+                    onClick={s.forward}
+                    aria-label="Forward"
+                  >
+                    <ArrowRight size={15} />
+                  </button>
+                  <span className="toolbar-divider" />
+                  <button
+                    onClick={() =>
+                      s.applyActions([
+                        {
+                          type: "SET_VISUALIZATION_MODE",
+                          payload: { mode: "geographic" },
+                        },
+                        {
+                          type: "FLY_TO",
+                          payload: {
+                            center: [15, 5],
+                            zoom: 1.5,
+                            bearing: 0,
+                            pitch: 0,
+                          },
+                        },
+                      ])
+                    }
+                  >
+                    World
+                  </button>
+                  <ChevronRight size={11} />
+                  <span>{s.country.continent}</span>
+                  <ChevronRight size={11} />
+                  <button
+                    onClick={() =>
+                      s.navigate(
+                        {
+                          region: null,
+                          mode: "geographic",
+                          camera: {
+                            center: s.country.center,
+                            zoom: s.country.zoom,
+                            bearing: 0,
+                            pitch: 0,
+                          },
+                        },
+                        "Country breadcrumb",
+                      )
+                    }
+                  >
+                    {s.country.name}
+                  </button>
+                  {s.region && (
+                    <>
+                      <ChevronRight size={11} />
+                      <strong>{entityById(s.region)?.name}</strong>
+                    </>
+                  )}
+                </div>
+                <div className="workspace-actions">
+                  <button
+                    className="icon-button"
+                    aria-label="Export visual report"
+                    title="Export visual report"
+                    onClick={() => setReportOpen(true)}
+                  >
+                    <FileText size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label="Save exploration"
+                    title="Save exploration"
+                    onClick={save}
+                  >
+                    <Bookmark size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label="Export knowledge snapshot"
+                    title="Export JSON snapshot"
+                    onClick={exportView}
+                  >
+                    <ArrowDownToLine size={15} />
+                  </button>
+                </div>
+              </div>
+              <div className="workspace-heading">
+                <div>
+                  <span className="eyebrow">WORLD KNOWLEDGE CANVAS</span>
+                  <h1>
+                    {s.country.name}
+                    <span className="country-code">{s.country.code}</span>
+                  </h1>
+                  <p>
+                    {s.mode === "geographic"
+                      ? "Every place has a story. Explore how it connects."
+                      : s.mode === "compare"
+                        ? "Compare countries using shared indicators and years."
+                        : s.mode === "timeline"
+                          ? "Follow source-linked events through time."
+                          : currentDomain.caption}
+                  </p>
+                </div>
+                <button
+                  className="outline-button"
+                  onClick={() => teaching.setActive(true)}
+                >
+                  <Sparkles size={14} />
+                  <span>Learn with AI</span>
+                </button>
+              </div>
+              <div className="view-bar">
+                <div
+                  className="view-tabs"
+                  role="tablist"
+                  aria-label="Visualization mode"
+                >
+                  {modes.map((m) => (
+                    <button
+                      role="tab"
+                      aria-selected={s.mode === m.id}
+                      disabled={!supportsCountryMode(s.country.code, m.id)}
+                      key={m.id}
+                      onClick={() => s.setMode(m.id)}
+                      className={s.mode === m.id ? "active" : ""}
+                    >
+                      <m.icon size={14} />
+                      <span>{m.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <button className="fit-button" onClick={s.fit}>
+                  <Expand size={14} />
+                  <span>Fit view</span>
+                </button>
+              </div>
+              <CanvasTools />
+              <div
+                style={
+                  {
+                    "--split-ratio": s.splitRatio + "%",
+                  } as import("react").CSSProperties
+                }
+                className={
+                  "canvas-container " +
+                  (s.layout === "split"
+                    ? "has-canvas-split"
+                    : s.layout === "overlay" && s.mode !== "geographic"
+                      ? "has-canvas-overlay"
+                      : "")
+                }
+              >
+                <div
+                  className="persistent-map"
+                  hidden={s.mode !== "geographic" && s.layout === "single"}
+                >
+                  <WorldMap />
+                </div>
+                {s.layout === "split" && <SplitDivider />}
+                <div
+                  className={
+                    s.layout === "split"
+                      ? "canvas-split-view"
+                      : s.mode !== "geographic" && s.layout === "overlay"
+                        ? "canvas-floating-view"
+                        : "canvas-main-view"
+                  }
+                >
+                  {s.layout === "overlay" && s.mode !== "geographic" && (
+                    <button
+                      className="icon-button canvas-overlay-close"
+                      aria-label="Close canvas overlay"
+                      onClick={() => s.setMode("geographic")}
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                  {s.mode === "geographic" ? null : s.mode === "compare" ? (
+                    <ComparisonCanvas />
+                  ) : s.mode === "timeline" ? (
+                    <TimelineCanvas />
+                  ) : s.mode === "data" ? (
+                    <DataCanvas />
+                  ) : s.mode === "relationships" ? (
+                    <RelationshipCanvas />
+                  ) : (
+                    <GraphCanvas />
+                  )}
+                </div>
+                {!["geographic", "data", "compare", "timeline"].includes(
+                  s.mode,
+                ) && (
+                  <div className="canvas-caption">
+                    <span className="live-dot" />
+                    {currentDomain.short} <span>·</span>{" "}
+                    {s.mode === "flow"
+                      ? "Simplified functional flow"
+                      : s.mode === "relationships"
+                        ? "Sourced connections"
+                        : "Exploratory structure"}
+                    <span className="caption-hint">
+                      Click an entity to investigate
+                    </span>
+                  </div>
+                )}
+              </div>
+              <footer className="canvas-footer">
+                <span>
+                  <ShieldCheck size={12} /> Independent exploration · source
+                  references included
+                </span>
+                <span>
+                  {profile.institutions === "not-curated"
+                    ? "REFERENCE COVERAGE"
+                    : "CURATED COUNTRY PROFILE"}{" "}
+                  <span className="footer-dot" /> {s.mode.toUpperCase()}
+                </span>
+              </footer>
+            </>
+          )}
         </main>
-        <Assistant hidden={!aiOpen} close={() => setAiOpen(false)} />
+        <Assistant
+          hidden={!aiOpen}
+          learning={learning}
+          close={() => setAiOpen(false)}
+        />
       </div>
       {profileOpen && (
         <CountryProfileDialog close={() => setProfileOpen(false)} />
@@ -846,36 +881,32 @@ export default function Workspace() {
             </button>
             {help && (
               <>
-                <span className="eyebrow">CIVIC INTELLIGENCE · MVP</span>
-                <h2>Understand the connections.</h2>
+                <span className="eyebrow">CIVIC INTELLIGENCE</span>
+                <h2>Learn how any country works.</h2>
+                <ol className="help-steps">
+                  <li>
+                    <strong>Choose a country</strong> at the top, or just name
+                    one in your question.
+                  </li>
+                  <li>
+                    <strong>Ask the AI teacher</strong> a question, or pick a
+                    starting point. It researches trusted sources and draws
+                    maps, diagrams, charts and timelines on your board.
+                  </li>
+                  <li>
+                    <strong>Click anything on the board</strong> to see details
+                    and sources, then choose “Ask AI about this” to go deeper.
+                  </li>
+                </ol>
                 <p>
-                  Select a country, choose a knowledge domain, then expand an
-                  entity or ask the assistant to guide your exploration.
+                  Drag visuals by their title bar and resize them when selected.
+                  Ctrl+Z undoes board changes. Your board is saved in this
+                  browser.
                 </p>
-                <ul>
-                  <li>
-                    <strong>Map:</strong> select countries, pan, zoom and locate
-                    seeded entities.
-                  </li>
-                  <li>
-                    <strong>Canvas:</strong> explore hierarchies, relationships
-                    and system flows.
-                  </li>
-                  <li>
-                    <strong>Evidence:</strong> inspect source references in the
-                    Details panel.
-                  </li>
-                  <li>
-                    <strong>Assistant:</strong> local guide without a key;
-                    server-side AI when configured.
-                  </li>
-                </ul>
                 <p>
-                  Country profiles show their own geographic coverage and source
-                  dates. Initial institution profiles cover South Africa,
-                  Botswana and Namibia. Compare historical World Bank population
-                  and GDP growth where observations are published; missing
-                  values remain unavailable.
+                  <strong>Explore data</strong> opens the reference maps,
+                  curated South African records, Census figures and country
+                  comparisons. It works without AI.
                 </p>
                 <div className="modal-links">
                   <Link href="/privacy">Privacy</Link>

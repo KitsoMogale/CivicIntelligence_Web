@@ -1,7 +1,7 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { mockStreetTiles } from "./browser-map-fixtures.mjs";
+import { mockStreetTiles, startInExplore } from "./browser-map-fixtures.mjs";
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3100";
 const wards = JSON.parse(await fs.readFile("data/ward-index.json", "utf8"));
 const selected = wards.find((w) => w.id === "ward-52308005");
@@ -31,6 +31,7 @@ async function context(options = {}) {
     reducedMotion: "reduce",
     ...options,
   });
+  await startInExplore(ctx);
   await mockStreetTiles(ctx);
   return ctx;
 }

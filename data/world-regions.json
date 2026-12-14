@@ -10881,7 +10881,7 @@
     "id": "cl-area-54105cc1530a2c8b",
     "entityId": "cl-area-54105cc1530a2c8b",
     "country": "CL",
-    "name": "RegiÃ³n de Antofagasta",
+    "name": "Región de Antofagasta",
     "center": [
       -68.864051182,
       -23.49804106299993
@@ -10902,7 +10902,7 @@
     "id": "cl-area-50638bd06a0a13e9",
     "entityId": "cl-area-50638bd06a0a13e9",
     "country": "CL",
-    "name": "RegiÃ³n de Arica y Parinacota",
+    "name": "Región de Arica y Parinacota",
     "center": [
       -69.64538993749997,
       -18.36387080349995
@@ -10923,7 +10923,7 @@
     "id": "cl-area-d4731a520694ae70",
     "entityId": "cl-area-d4731a520694ae70",
     "country": "CL",
-    "name": "RegiÃ³n de Atacama",
+    "name": "Región de Atacama",
     "center": [
       -69.89442605849996,
       -27.410495427499917
@@ -10944,7 +10944,7 @@
     "id": "cl-area-60659428eec9841a",
     "entityId": "cl-area-60659428eec9841a",
     "country": "CL",
-    "name": "RegiÃ³n de AysÃ©n del Gral.IbaÃ±ez del Campo",
+    "name": "Región de Aysén del Gral.Ibañez del Campo",
     "center": [
       -73.37321795099996,
       -46.42490428349995
@@ -10965,7 +10965,7 @@
     "id": "cl-area-c8351dd912d22290",
     "entityId": "cl-area-c8351dd912d22290",
     "country": "CL",
-    "name": "RegiÃ³n de Coquimbo",
+    "name": "Región de Coquimbo",
     "center": [
       -70.76327435549999,
       -30.660010964499953
@@ -10986,7 +10986,7 @@
     "id": "cl-area-3fef61ea114c6e43",
     "entityId": "cl-area-3fef61ea114c6e43",
     "country": "CL",
-    "name": "RegiÃ³n de La AraucanÃ­a",
+    "name": "Región de La Araucanía",
     "center": [
       -72.17319330299995,
       -38.60943466849996
@@ -11007,7 +11007,7 @@
     "id": "cl-area-9954aadac00f85cd",
     "entityId": "cl-area-9954aadac00f85cd",
     "country": "CL",
-    "name": "RegiÃ³n de Los Lagos",
+    "name": "Región de Los Lagos",
     "center": [
       -72.76353435599997,
       -42.15180984849998
@@ -11028,7 +11028,7 @@
     "id": "cl-area-f0c9d55ed14a8633",
     "entityId": "cl-area-f0c9d55ed14a8633",
     "country": "CL",
-    "name": "RegiÃ³n de Los RÃ­os",
+    "name": "Región de Los Ríos",
     "center": [
       -72.65850601099996,
       -39.98452573749998
@@ -11049,7 +11049,7 @@
     "id": "cl-area-be5257e7683e1b1a",
     "entityId": "cl-area-be5257e7683e1b1a",
     "country": "CL",
-    "name": "RegiÃ³n de Magallanes y AntÃ¡rtica Chilena",
+    "name": "Región de Magallanes y Antártica Chilena",
     "center": [
       -71.56148628149992,
       -51.29873025349998
@@ -11070,7 +11070,7 @@
     "id": "cl-area-9486adbba062ca99",
     "entityId": "cl-area-9486adbba062ca99",
     "country": "CL",
-    "name": "RegiÃ³n de Ãuble",
+    "name": "Región de Ñuble",
     "center": [
       -71.94569970449999,
       -36.60158452549995
@@ -11091,7 +11091,7 @@
     "id": "cl-area-ffd7c7b5e4b1ebb5",
     "entityId": "cl-area-ffd7c7b5e4b1ebb5",
     "country": "CL",
-    "name": "RegiÃ³n de TarapacÃ¡",
+    "name": "Región de Tarapacá",
     "center": [
       -69.34508732399996,
       -20.283245620999924
@@ -11112,7 +11112,7 @@
     "id": "cl-area-dff1ed1936b9aa7d",
     "entityId": "cl-area-dff1ed1936b9aa7d",
     "country": "CL",
-    "name": "RegiÃ³n de ValparaÃ­so",
+    "name": "Región de Valparaíso",
     "center": [
       -70.91624539449998,
       -32.988339348999965
@@ -11133,7 +11133,7 @@
     "id": "cl-area-97d47c034f4bc8ea",
     "entityId": "cl-area-97d47c034f4bc8ea",
     "country": "CL",
-    "name": "RegiÃ³n del BÃ­o-BÃ­o",
+    "name": "Región del Bío-Bío",
     "center": [
       -72.33420911349995,
       -37.46778340899997
@@ -11154,7 +11154,7 @@
     "id": "cl-area-47f67969ac167f04",
     "entityId": "cl-area-47f67969ac167f04",
     "country": "CL",
-    "name": "RegiÃ³n del Libertador Bernardo O'Higgins",
+    "name": "Región del Libertador Bernardo O'Higgins",
     "center": [
       -71.03276134,
       -34.427954379999974
@@ -11175,7 +11175,7 @@
     "id": "cl-area-c34dd68299d8ad93",
     "entityId": "cl-area-c34dd68299d8ad93",
     "country": "CL",
-    "name": "RegiÃ³n del Maule",
+    "name": "Región del Maule",
     "center": [
       -71.54882380949994,
       -35.61395117549998
@@ -11196,7 +11196,7 @@
     "id": "cl-area-4585a03c8c2e9744",
     "entityId": "cl-area-4585a03c8c2e9744",
     "country": "CL",
-    "name": "RegiÃ³n Metropolitana de Santiago",
+    "name": "Región Metropolitana de Santiago",
     "center": [
       -70.74215269049995,
       -33.60657420749995
@@ -48870,7 +48870,7 @@
     "id": "pt-area-096ee1d0d45e20d0",
     "entityId": "pt-area-096ee1d0d45e20d0",
     "country": "PT",
-    "name": "RegiÃ£o AutÃ³noma da Madeira",
+    "name": "Região Autónoma da Madeira",
     "center": [
       -16.97253476450847,
       32.75181977882064
@@ -48891,7 +48891,7 @@
     "id": "pt-area-aa3745a02315dd1f",
     "entityId": "pt-area-aa3745a02315dd1f",
     "country": "PT",
-    "name": "RegiÃ£o AutÃ³noma dos AÃ§ores",
+    "name": "Região Autónoma dos Açores",
     "center": [
       -25.494507266318166,
       37.80835462151056
@@ -48975,7 +48975,7 @@
     "id": "pt-area-c800654ed0114bab",
     "entityId": "pt-area-c800654ed0114bab",
     "country": "PT",
-    "name": "BRAGANÃA",
+    "name": "BRAGANÇA",
     "center": [
       -6.810525674070247,
       41.50876335018991
@@ -49038,7 +49038,7 @@
     "id": "pt-area-3151b01835ffe5db",
     "entityId": "pt-area-3151b01835ffe5db",
     "country": "PT",
-    "name": "ÃVORA",
+    "name": "ÉVORA",
     "center": [
       -7.882721293134461,
       38.590790790800455
@@ -49185,7 +49185,7 @@
     "id": "pt-area-9ddee4380aad1594",
     "entityId": "pt-area-9ddee4380aad1594",
     "country": "PT",
-    "name": "SANTARÃM",
+    "name": "SANTARÉM",
     "center": [
       -8.405281053747208,
       39.28539896033904
@@ -49206,7 +49206,7 @@
     "id": "pt-area-ba7628995dd76f83",
     "entityId": "pt-area-ba7628995dd76f83",
     "country": "PT",
-    "name": "SETÃBAL",
+    "name": "SETÚBAL",
     "center": [
       -8.696333224520927,
       38.2974600552747
@@ -54246,7 +54246,7 @@
     "id": "sc-area-aa1baad1cd91cb19",
     "entityId": "sc-area-aa1baad1cd91cb19",
     "country": "SC",
-    "name": "La RiviÃ¨re",
+    "name": "La Rivière",
     "center": [
       55.45407149835103,
       -4.613605103242861
@@ -54393,7 +54393,7 @@
     "id": "sc-area-27222c3d7a3aac87",
     "entityId": "sc-area-27222c3d7a3aac87",
     "country": "SC",
-    "name": "Roche CaÃ¯m",
+    "name": "Roche Caïm",
     "center": [
       55.4784174497056,
       -4.639961600097706

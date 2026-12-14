@@ -1,6 +1,187 @@
-# The AI teaching canvas
+# Map lessons with the AI teacher
 
-Civic Intelligence is a visual learning app. Ask about any country or subject. GPT researches the question, explains it, and uses the same canvas tools you can use yourself. Topics are not limited to the saved examples.
+Civic Intelligence teaches how a country works like a narrated explainer video, with the map as the visual aid. Ask about any country or topic. The AI researches the question and writes a long explanation in chapters, divided into digestible parts. For each part it says what the map should show. A scene engine draws each part as soon as it arrives, and the browser plays the lesson paragraph by paragraph, without further AI calls.
+
+## Map-first storyboard lessons (default)
+
+New questions use the storyboard pipeline (`backend/storyboard.py`). The AI decides **what the learner should see and why**; the engine (`backend/patterns.py`) decides **how to draw it**. Every scene must show data or real geography. A scene that is only text or only a chart is refused and sent back to the AI with the reason.
+
+1. **Data pack.** Before the AI starts, the learner's country gets its map-ready datasets: regional economy, population and density, the country beside its neighbours, biggest cities, power stations and airports. Each dataset has an ID, its top and bottom values, a total and the patterns it suits. For economic questions (GDP, trade, industry, mining, farming…), export partners and export products are fetched from UN Comtrade while the AI researches. The composing step waits up to 6 seconds for them.
+2. **Research.** Up to eight rounds with web search, `get_dataset`, `find_places`, `find_shapes`, `find_facilities`, `find_images`, `get_local_infrastructure` (real pipes, reservoirs, pump stations, substations with their recorded attributes; each result becomes an assets dataset and a network dataset) and `extract_table`. The instructions give a research checklist (how the system began, every responsible body and its role, the physical system's key numbers, the money, how well it works, current problems and plans) and ask for at least 20 web searches. After each research round the AI is told how many web searches it has made so far and, below 20, how many more to make before it composes, and to find the places and lines its moving parts need. Models tend to stop at a stated minimum: asked for 10, a test lesson composed after three short rounds and cited about fifteen pages its research never opened. Areas such as a metro, a utility's service area or a catchment are fetched as outlines with `find_shapes`, not as points.
+3. **Compose.** One `compose_lesson` call writes the whole lesson like a video script. It starts with the title, a 2–3 sentence reply and an **outline** (chapters, each with the titles of its parts). Then come the parts. Each part (a scene) has its chapter, a title, 3 paragraphs (4 when it needs them) and then the visual: a pattern, at most two datasets, focus, an optional docked diagram (`panel`), sources and an optional question. Each paragraph has its text, an optional card, an optional figure (`number`), a map cue and targets. The call streams. Each part is compiled, checked against the canvas contract and against the browser's own reference rules, then sent as soon as its JSON is complete. The first part plays while the rest are still being written, and the status line counts parts against the outline.
+4. **Repair.** Scenes the engine could not draw go back to the AI once, with the reason. Only replacements for those scenes are accepted; a resent full lesson is not appended again. Repaired scenes return to the place they were written, also when several failed. A part with a docked diagram or a figure but no map data is not sent back: it holds the previous shot, like a `keep` part, and a warning records it.
+5. **Critic.** By default (`auto`) for every lesson, since all lessons are in depth, the server renders the first 32 parts into a contact sheet (Pillow, four columns). The AI looks at that picture with the automatic checks, which flag crowded maps among other problems, and may replace up to six weak parts. When the checks find too little motion, it must turn that many parts into moving ones, in chapters where nothing moves yet. Repair and critic rounds may use 32,000 output tokens: reasoning counts towards the limit, and with the earlier 8,000 the replacement parts could be cut off mid-call, so nothing was replaced. The `keep` parts right after a replaced part are redrawn, so they hold the new shot. The critic starts only with at least 300 seconds of the time budget left, and a repair with at least 150 seconds.
+6. **Finishing.** The lesson is complete as soon as the `compose_lesson` call is: the server stops reading that response instead of waiting for whatever the model does next. A call cut off by the response limit is not complete, so the server reads on to the end of the response; a lesson cut off that way keeps the parts already drawn and is not written again. OpenAI sends nothing while the model thinks, so the server waits up to 240 seconds for data (the website's connection to the teaching service allows 300). A repair or critic round that stalls or that OpenAI refuses is skipped and noted in the lesson's stats, and the lesson is still delivered. While nothing is ready to send, the teaching service sends a blank line every 20 seconds, which the website skips, so the connection stays open. If the connection to OpenAI drops, or OpenAI reports a server fault, before a round has drawn any part, that round is asked once more (with at least 420 seconds left); a drop after parts are drawn ends the lesson with those parts kept. The log records each round's longest silence, and for a failure the error type, the host and how long the stream had been silent.
+
+| Pattern        | What the map does                                                               |
+| -------------- | ------------------------------------------------------------------------------- |
+| `establishing` | The country among its neighbours; the camera flies in from the region           |
+| `distribution` | A regional dataset shaded; beats point out the top and bottom areas             |
+| `concentration`| One place dominates: its share of the total as a headline, the leaders ringed   |
+| `number`       | A headline figure, with the camera on the place it is about                     |
+| `change`       | A dataset with years plays as a time-lapse, with a trend chart                  |
+| `compare`      | Two datasets, or one dataset in two years, side by side with a swipe            |
+| `contrast`     | Two regional figures in one bivariate colour                                    |
+| `flows`        | Export partners as animated arcs, with the largest buyer's share                |
+| `route`        | A real line from `find_shapes`, drawn progressively                             |
+| `value_chain`  | Places in order, with a token travelling between them                           |
+| `zoom_in`      | A tilted satellite close-up of one physical site; a city or body gets a regional view |
+| `places`       | Points such as cities, power stations or facilities, framed rather than the whole country |
+| `network`      | Real pipes and facilities from `get_local_infrastructure`; mains traced         |
+| `keep`         | The previous part's map stays; only the paragraphs' emphasis and cards change   |
+
+Each paragraph (beat) has a **cue** for the map: `overview`, `focus`, `top`, `bottom`, `number`, `change`, `flows`, `trace`, `travel`, `compare`, `zoom`, `label` or `pause`. The engine turns cues into teaching actions: camera moves, spotlights, highlights, rings and labels, headline figures, time-lapses, traced lines and journeys. Area targets become the map's boundary IDs. Ranking panels list every area a scene points at, including the bottom of the ranking.
+
+**Explainer lessons.** There is no size switch. Every lesson has 4–7 chapters of 3–6 parts: 20–32 parts and about 4,000–6,000 words. It uses up to eight research rounds and high reasoning effort, with a limit of 1,300 seconds. Research stops 10 minutes before the limit so the longer script has time to be written (the website allows 1,400 seconds).
+
+- **Paragraphs are the explanation.** Each part has 3 paragraphs (4 when it needs them) of 60–110 words: how it works, who is responsible, and the technical and financial facts with their years. Each paragraph adds something new (a fact, a cause, a consequence, an example or a comparison). A paragraph longer than the canvas allows (800 characters) is cut at a word and marked with an ellipsis, never mid-word. The depth is in the main flow, not behind Read more. Paragraphs never describe the map, and they teach the subject rather than the research: no talk of sources, disagreeing tables or what the data cannot show. A disputed or unpublished figure is said once, plainly, as part of the story.
+- **One idea on the map at a time.** A part shows at most two datasets. Each later paragraph starts by clearing the previous one's labels, spotlight and card (`map.teach.clearTemporary`). Traced lines and journeys stay drawn.
+- **Keep shots.** When the explanation stays on one subject, the AI uses pattern `keep`. The previous part's map stays, with this part's paragraphs, cues and cards. The AI is asked to use keep for at most a third of the parts and never more than two in a row; the checks flag a third keep in a row, and keeps in more than 40% of the parts.
+- **Cards.** A paragraph may pin one card (an annotation of kind `note`, with title, text, figure and category) to a drawn feature, an area or a country. It shows only while that paragraph plays. A card whose point is near the top of the map hangs below the point, so the map controls never cover it. A card that would run off the side of the map, or under the overview map, slides sideways, and its pointer stays on the place. A journey's token drops its label when it arrives, so the label does not cover the card at the journey's end.
+- **Figures.** A paragraph may carry one researched figure (value, unit and a label with its year). With the `number` cue it appears big over the map while that paragraph plays. A currency is written before the number (R18.1 billion, US$3.2 billion), also when the unit runs the scale into the currency ("Rbn" gives R8.6 bn, "Rm" R450 m), and a price keeps its cents (R7.80 per kL). A stat card with the same figure in that paragraph is left out.
+- **Docked diagrams.** A part may dock a diagram beside the map for what the map cannot show. A `flow` of 2–8 steps shows a chain, such as who is responsible for what or where the money goes. A `bar` or `pie` chart compares 2–8 researched figures. Items anchored to a drawn feature or an area link to it on the map; other anchors are dropped. A chart with fewer than two usable figures is skipped with a warning. A `keep` part holds the diagram before it unless it brings its own.
+- **Close-ups.** The tilted satellite close-up is only for physical sites: a dam, a works, a pipeline or an infrastructure asset. A point standing for a city, a municipality or an office gets the regional view instead. This covers the data pack's cities, and `find_places` results that are boundaries, settlements or offices. A regional view of a point shows about 25 km around it. A local view stops at zoom 15.5.
+- **Reading panel.** The camera keeps what a part is about clear of the reading panel and leaves at least a third of the screen for the map. It measures how far the panel reaches up from the bottom edge (the panel floats a little above it) and keeps 28 px more, so the labels of places just above the panel stay readable. In a part with a headline figure, it also keeps the subject below the figure. In a close view it keeps the subject 200 px clear of the right edge, where the overview map sits. A diagram panel that opens with a part narrows the map; the camera takes the new size before it moves, so the view is not left off-centre. Paragraphs already read shrink to two lines; hover or keyboard focus shows them in full.
+- **Chapter names.** Numbers in front of chapter names ("1. Sources", "Chapter 2: Money") are removed, because the contents list numbers the chapters itself.
+- **City bubbles** show rank numbers only when a paragraph points out the largest or smallest (cue `top` or `bottom`).
+- **Infrastructure labels.** Assets from `get_local_infrastructure` are drawn as icons without labels; an asset is named when a paragraph highlights it or the learner selects it. Unnamed assets are called by what they are ("Water tower"), not by their OpenStreetMap number.
+- **Docked flows** show each step's short role under its name. A chain reads top to bottom in one column of wide boxes; on screens at least 760 px tall a docked flow gets a taller drawing area (480 px, or about half the screen height if that is less). A long chain continues in further columns only when that makes the boxes larger.
+- **Sources.** A part's cited URLs count when research found them, in search results or as pages the search opened; an opened page keeps the title the search gave it. After research, each round gives the AI the list of pages and datasets found so far (newest first, up to 100, without place records), and asks it to cite only those URLs, copied exactly, never a site's home page; the list replaces the one the round before was given. The comparison ignores case, `www.`, a trailing slash and tracking parameters. Others are dropped and listed in the lesson's warnings.
+- **Labels.** Values are written on every region only when a map has 12 regions or fewer.
+- **Map references.** The server drops any camera target, highlight, card anchor or journey stop the browser would reject, so one bad reference cannot stop the rest of the lesson. A dataset ID the AI guessed instead of copying (models sometimes build one from its features' own IDs, such as "dwa2011-assets") is read as the place and line datasets that hold the features the part points at (focus, paragraph targets, card anchors). Regional datasets are never guessed this way, since an area appears in all of them.
+- **Network pattern.** The `network` pattern shows real infrastructure from `get_local_infrastructure`: the camera frames the system, its longest mains are traced and facilities pointed out. Infrastructure datasets list `network` first among the patterns they suit, and their summaries list named assets first, so the AI sees the works and reservoirs it can point at. When the city's assets were fetched, the AI is asked to show them with `network` in at least two parts.
+- **Varied shots.** The AI is asked to frame the same area at most twice in a row, keep parts included; the checks flag repeated views.
+- **Moving data.** The AI is asked to let the data itself move in at least one part of every chapter, about a quarter of the parts: `change`, `flows`, `route`, `network` or `value_chain`. For a supply system it is pointed to a journey from the source dam through the transfer tunnel or pipeline, the treatment works and the pumping stations to the reservoirs and the city, and asked to find those places and lines while it researches. A part whose pattern can move its data moves it from its first paragraph when no paragraph cues it: a `route` or `network` traces the lines in its focus or its four longest lines, a `value_chain` (or a `route` of places without a line) travels its stops (its focus, or else its two to eight places in the order they were found), and a `change` part plays its years, which it would otherwise not do, staying on the first year. `keep` parts and parts that already move get nothing extra. A line is traced only if the learner can see it being drawn: its length must be at least a twentieth of the area the camera frames (the focus, or everything drawn). A city's mapped network is often a scatter of short pieces (in one test lesson about Johannesburg the longest piece was about 400 m, in a 30 km view), and such a part counts as still, so the checks and the critic ask for real motion instead.
+- **Checks.** The automatic checks flag a part with more than two data layers or more than five labels or cards in one paragraph, and paragraphs over 130 words.
+
+### Playing a storyboard lesson
+
+The tour bar works like subtitles. It shows the chapter, the part's title, the paragraphs already read and the current one in larger type; paragraphs still to come stay hidden. **Next** and **Back** step through the paragraphs, then on to the next or previous part. **Next part** and **Previous part** do the same within a part. The contents list numbers the chapters and ticks the parts already seen. The map rebuilds exactly from the scene's start, so revisiting a part shows the same state, and its animations play again. **Watch** plays the parts at reading pace and moves on to the next scene. **Read aloud** speaks each part with the browser's voice, and Watch then waits for the speech to finish. A scene's question pauses the lesson; questions appear at most once every three scenes.
+
+Map effects (`components/MapEffects.tsx`):
+
+- **Headline:** a big figure over the map that counts up, with what it means and its source year.
+- **Trace:** a route or line drawn from start to end.
+- **Travel:** a token moving through stops in order.
+- **Time-lapse:** the years of a dataset played on the map and its legend, ending on the latest.
+
+Effects belong to the scene. Changing scene clears them.
+
+### Where the data comes from
+
+| Dataset                               | Source                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Output by region, per person, sectors | DOSE V2.11 (Wenz et al. 2023, CC BY 4.0): reported gross regional product for 69 countries; agriculture/industry/services shares; up to six years from the latest comparable series only |
+| Output per person (PPP) fallback      | Kummu et al. 2025 (CC BY 4.0): 8 more countries, such as Bangladesh; years reported by statistics offices only, not extrapolated years                                                                 |
+| Population, density, HDI by region    | Wikidata (bundled, see below)                                                                                                                                                                          |
+| Country and neighbours                | World Bank figures bundled in `data/country-facts.json`                                                                                                                                                |
+| Exports by partner and product        | UN Comtrade public preview API, live and cached for 6 hours; goods only, as reported by the exporting country                                                                                         |
+| Cities, power stations, airports      | GeoNames, WRI Global Power Plant Database, OurAirports (bundled)                                                                                                                                         |
+| Published tables                      | `extract_table` reads an HTML table, CSV or PDF at a URL the research found, and matches its region names to the map                                                                                  |
+
+Some countries have no regional economic figures in DOSE (Ethiopia, Ghana and Uganda, for example). Their lessons use population, land area, peers and places, or a statistics-office table read with `extract_table`. The Comtrade preview API allows about one request per second and one year per request. Requests are queued, a rate-limit reply pauses the whole queue, and identical requests share one call. Countries that have not reported recently (Bangladesh, for example) get no trade datasets, and the AI uses web sources instead. UN Comtrade's terms of use apply to its data: lessons cite "UN Comtrade" with the year. Check the terms before hosting the app publicly.
+
+`extract_table` only fetches URLs that appeared in the lesson's research. It refuses private, loopback and local addresses and non-standard ports.
+
+Refresh the bundled files with:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\build-regional-economy.py   # DOSE + Kummu (large downloads; --dose/--kummu/--kummu-meta use local copies)
+backend\.venv\Scripts\python.exe scripts\build-trade-reference.py    # Comtrade reporter/partner codes and HS chapter names
+```
+
+The trade reference keeps each country's **current** Comtrade reporter code: Germany is 276, not the pre-1991 code 280, and the USA reports as 842. Every partner code of a country is mapped to it, so 840 and 842 are both the USA.
+
+### Settings
+
+| Variable                   | Effect                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------- |
+| `LESSON_PIPELINE`          | `storyboard` (default) or `legacy`. View and edit requests on an existing lesson always use the legacy tools |
+| `STORYBOARD_CRITIC`        | `deep` (default: in-depth lessons only), `always` or `off`                                  |
+| `OPENAI_STORYBOARD_EFFORT` | Reasoning effort for storyboard calls (default `low`)                                        |
+
+The teaching service needs `pillow` (contact sheets for the critic) and `pypdf` (tables in PDFs), both in `backend/requirements.txt`.
+
+### Checking lesson quality
+
+Every answer returns a quality report (`backend/scene_checks.py`):
+
+- the share of scenes with map data, and empty maps;
+- **animated scenes**, where the data itself moves;
+- distinct camera views across all parts;
+- the effects used;
+- headline figures, and parts with a docked diagram;
+- too little motion (in a lesson of 12 parts or more, fewer animated parts than one in five, and at least 3; the issue names the chapters where nothing moves yet) and keep overuse;
+- issues such as a repeated view or the same data in two scenes running.
+
+The log line for each answer adds the patterns used, the trade datasets fetched in advance, and the compiler's warnings (dropped map targets, sources not found in research, diagrams skipped, parts that kept the previous shot).
+
+```powershell
+# Live benchmark: 12 questions across countries and topics (uses the OpenAI key)
+backend\.venv\Scripts\python.exe scripts\lesson-benchmark.py <output-folder> [--only kenya-gdp] [--depth deep] [--pipeline legacy] [--screens http://127.0.0.1:3000]
+# Replay recorded lessons in the app and save screenshots of every scene with an index page
+node scripts\lesson-replay.mjs http://127.0.0.1:3000 <output-folder> <lesson.ndjson> [...]
+# Browser test of a recorded storyboard lesson: parts, headline, revisits, time-lapse, journey, Watch
+npm.cmd run test:storyboard -- http://127.0.0.1:3000
+```
+
+The browser test uses `scripts/fixtures/storyboard-lesson.ndjson`, generated by `scripts/make-storyboard-fixture.py` from the bundled data without AI calls.
+
+## Legacy authoring pipeline
+
+`LESSON_PIPELINE=legacy` uses the earlier multi-stage authoring tools for new lessons. View and edit requests on an existing lesson, such as "zoom to Mombasa", "switch to satellite" or "hide the county layer", always use them. The rest of this guide describes those tools and the shared map features.
+
+### How explanations are prepared
+
+The same workflow applies to every topic and country:
+
+1. **Research:** gather relevant evidence from primary web sources and data tools. Reuse existing lesson evidence when it is sufficient for a follow-up. Preserve source dates, geographic scope and important gaps.
+2. **Plan teaching and visuals together:** `plan_lesson` outlines objectives, sequence, visual purposes, evidence needs and learner interactions before final narration. Missing map data can then be resolved with targeted lookups.
+3. **Write and section the complete explanation:** `write_explanation` saves friendly paragraphs with researched citations; `plan_tour` assigns every paragraph once, in order. Optional technical details stay behind Read more. A diagram, chart or explanation panel can be the primary view.
+4. **Prepare objects and publish scenes:** grouped tools create shared features, datasets, networks, layers and panels. `map_teach` with `map.teach.presentSteps` publishes a versioned tour. Each section has a reproducible scene, typed teaching actions and local interaction rules. The server binds its accepted narration and citations. `canvas_commands` remains compatible with older lessons and panel authoring.
+5. **Review:** check evidence references, reading load, repeated explanations and whether visuals support the ideas. A useful diagram counts as a visual; there is no mandatory count of camera movements, facilities or map tool types. A targeted research pass can resolve gaps exposed by visual planning. If the story changes, rewrite and section it again.
+
+Drafts and research notes stay within the server's request context. The learner sees one section at a time, with **Read more**, folded extra facts and per-section source links. Only the current section's panel opens automatically; **More visuals** reveals other panels. Asset records stay available on click. The full script is not printed into chat.
+
+Viewing commands, restyling an existing layer and adding researched facts to an existing asset remain immediate. They preserve the tour and do not need a new script. Source/schema checks confirm provenance and valid structure, not that every generated factual claim is correct; the model must still read and interpret the evidence carefully.
+
+## Scene controls and exploration
+
+Sections restore their camera, visible layers, filters, selection, styles and panel emphasis when revisited. Entry actions can reveal features or point to a diagram stage. Use **Next action**, **Previous action**, **Play actions**, **Pause actions** or **Skip actions**; checkpoints pause automatic section playback. Controls can be minimized.
+
+Teaching controls sit inside the lesson card and start collapsed on phones, so they do not cover its heading. Repeated tool-schema definitions are shared to keep AI requests smaller. Output allowances match the authoring stage and section count. If the provider reaches its token limit, each stage has one bounded recovery within the original deadline. Completed, validated work is retained; partial calls never execute. An oversized tour publication can switch to private groups of four scenes. The server restores the accepted narration, assembles every section and validates the complete tour before publishing it. The ten-section minimum still applies. Other incomplete-response reasons are reported separately from token limits.
+
+A chart's reporting date stays with the explanation; it selects a map period only when a map layer has observations for that period. Rejected script links return the researched URLs to the AI so it can correct them or research the missing source. Unfinished lessons, network failures and interrupted replies show a visible error below the answer, with a retry button.
+
+An explanatory follow-up saves the current section, actual camera, filters, selection, action position and open panels. **Return to …** restores that state after the temporary explanation. Ordinary pan, zoom, selection, filtering, section navigation and action playback make no GPT requests. The AI receives compact camera/scene context when an explanatory question is submitted.
+
+Open **Examples → Kenya's economy, step by step** for fifteen scenes with shared economic datasets, staged map reveals, highlighted process stages and checkpoints. Open **Map tools** for local distance, containment, intersection, area and buffer calculations using the same vector engine as the AI.
+
+## Grouped map tools and calculations
+
+The actual GPT function names use underscores; the operation argument uses the dotted names in the specification:
+
+| Function            | Purpose                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `map_navigate`      | Focus, camera, basemap, registered parent/child divisions, detail and saved views                  |
+| `map_compose`       | Feature/layer editing, grouping/order, filters, clustering, sourced datasets and joins             |
+| `network_operate`   | Recorded connectivity, paths, traces, network inspection and physical/schematic rendering          |
+| `geo_analyze`       | Turf vector predicates, distance/area, buffers, joins, aggregation, grids, clustering and coverage |
+| `map_compare`       | Dated frames, playback, comparisons, compatible change calculations, normalization and scenarios   |
+| `map_teach`         | Scene tours, annotations, reveal, focus, checkpoints and scene bookmarks                           |
+| `map_inspect_state` | Compact current section, camera, selection, filters and available object IDs                       |
+
+Objects have stable IDs. Scenes reference shared registry features and existing layers; they do not repeat GeoJSON in every section. Registry working data is scoped to the active lesson, not a reusable research cache. Features retain source references and observed/estimated/computed/illustrative/scenario classification. Model-authored factual coordinates must match geometry already returned by data tools or present in the lesson.
+
+The shared TypeScript engine runs in the browser and through a bounded Node adapter on the FastAPI host. **That host now needs Node.js 22.13+ and the project's npm dependencies**, as well as Python. Requests, coordinates, geometries, counts, execution time and memory are bounded. Commands are allowlisted; the model supplies no executable JavaScript or arbitrary MapLibre expressions.
+
+Physical network edges need continuous line geometry whose endpoints match recorded point junctions. A crossing does not create a junction. Conceptual links remain labelled as schematic. Weighted paths require recorded, compatible weights; line width by flow requires separate recorded volume, unit and period. Dated change calculations require matching units, definitions and boundary versions. Missing data and zero-baseline percentage changes remain missing.
+
+Without an external routing engine, a validated network can provide paths and weighted node reachability. It cannot provide a continuous travel-time polygon. For road routing and polygon isochrones, configure server-only `ORS_API_KEY`, or `ROUTING_SERVICE_URL` for a self-hosted openrouteservice instance. Use `networkId: "routing-service"` with resolved endpoint feature IDs and an optional driving/cycling/walking profile. Provider geometry, calculation date and limitations are preserved. No key is required for vector analysis or graph traversal. Elevation profiles require sourced elevation point samples; no terrain raster is invented.
+
+Coverage buffers describe stated geometric distance assumptions, not confirmed utility service areas or travel time. Dot density and point heat are estimates of distribution/concentration; the existing WorldPop renderer remains the source-backed population raster tool. Other raster measures require corresponding datasets and processing adapters. No 3D renderer, subject-specific knowledge module or custom research-agent pipeline was added.
+
+Verification commands: `npm run test:scenes`, `npm run test:api`, `npm run build`, and `npm run test:scene-browser -- http://127.0.0.1:3302`. Browser checks use synthetic background tiles and actual bundled boundaries; routing-provider tests use fixtures rather than paid live requests.
 
 ## Start locally
 
@@ -16,53 +197,230 @@ npm.cmd run dev
 npm.cmd run dev:api
 ```
 
-Open http://127.0.0.1:3000. Your server-only `.env.local` needs `OPENAI_API_KEY`. The model is `OPENAI_MODEL=gpt-6-luna`. Both commands read this file. Restart the teaching service after changing its environment. Keep keys out of chat messages, public variables, exports and Git.
+Open http://127.0.0.1:3000. Your server-only `.env.local` needs `OPENAI_API_KEY`. The model is `OPENAI_MODEL=gpt-6-luna`. Both commands read this file. Restart the teaching service after changing its code or environment; it does not reload by itself. Keep keys out of chat messages, public variables, exports and Git.
 
-The website connects to FastAPI at http://127.0.0.1:8000 by default. `AI_SERVICE_URL` changes that address. The map browser key, `NEXT_PUBLIC_MAPTILER_KEY`, is separate from the OpenAI key.
+The website connects to FastAPI at http://127.0.0.1:8000 by default. `AI_SERVICE_URL` changes that address. The map browser key, `NEXT_PUBLIC_MAPTILER_KEY`, is separate from the OpenAI key. If the service is not running, the AI teacher says so and shows the command to start it.
 
 For a fresh checkout, run `npm.cmd ci`, set up Python with `node scripts/bootstrap-python.mjs`, and install `backend/requirements.txt` into `backend/.venv`. A database is not required for teaching.
 
-## Try it
+## Using it
 
-Ask: “Explain how Namibia makes laws. Research official sources and build a flow diagram.” Then select a step and ask: “Explain this part in more detail.”
+If the development compiler is too heavy for the machine, run a completed build with `npm.cmd run start:local` after `npm.cmd run build`, alongside `npm.cmd run dev:api`. This starts Next.js on `http://127.0.0.1:3000` and a small, authenticated local counter service, allowing 12 AI requests per minute. The counter lives in memory and binds only to the loopback address. This command is for local previews; hosted production still uses the configured shared rate limiter. To preview a separate verification build, use `npm.cmd run start:local -- --dir <build-directory>`.
 
-Or ask: “Explain South Africa's electricity system using a map and a flow diagram. Only plot sites with sourced coordinates.” Maps can use reference geography, streets or detailed satellite imagery when the map key is configured. Imagery dates vary by location.
+The app opens in **Learn**: a full-screen, detailed map of the chosen country.
 
-Click **Teaching canvas** to open the board manually. You can:
+1. Choose a country at the top, or name one in your question.
+2. Click **Ask AI**, then pick a lesson (Map tour, Where people live, Who runs it, How laws are made, Economy & resources, Infrastructure, Key history, Neighbours & trade) or type a question.
+3. The lesson appears and the **tour** starts with at least ten sections (see [Lesson size](#lesson-size)). Each section focuses relevant map evidence, diagram elements or chart data. It can frame places, reveal connections, filter features, compare dates or add short annotations. Click a numbered place chip in the tour bar to fly there.
+4. Use **Back** and **Next** (or the arrow keys), **Play** to let the tour run at reading pace, and **Show everything** to see the whole lesson at once: every layer the parts used is back on the map, with no part's filters (layers that start switched off stay off). **Read more** opens a longer explanation on key steps. Longer tours have a **contents** list (top right of the tour bar), grouped by chapter. The arrow beside it makes the tour bar smaller.
+5. **Go deeper** asks the AI for a focused explanation of the current section. **Return to …** restores the parent lesson and its view.
+6. **On this map** lists every layer with its key (colour scale, categories, place types, routes, zones) and sources. Switch layers off and on there.
+7. Click any region, place, line, zone or card for its details and sources. **Ask AI about this** asks the teacher about it; **Zoom to** frames it.
+8. The current section's chart or diagram is **docked beside the map**. **More visuals** opens other lesson panels. Collapse or close them, or open one in **full view**. Items marked ◉ or with a pin are linked to the map; clicking them shows the place.
+9. Each answer ends with up to three **Ask next** questions. Follow-ups build on the lesson already on the map.
 
-- Add maps, hierarchies, flows, relationship graphs, charts, timelines, panels and notes.
-- Drag a visual by its heading, resize its selected frame, or close it.
-- Pan and zoom the board; pan and zoom inside a map or diagram separately.
-- Arrange visuals in a grid or side by side, and connect their edge handles.
-- Filter elements, select an item, inspect its details, highlight it, or expand/collapse diagram children.
-- Edit notes and information panels, undo/redo changes, and download the board as JSON.
+Undo, redo and **Clear lesson** sit at the top left of the map (Ctrl+Z / Ctrl+Shift+Z). Moving through the tour, selecting and switching layers are not undo steps. The lesson is saved in this browser; the conversation lasts for the browser tab.
 
-The board is saved in this browser. Conversation history stays in the current page session. The older saved explorations and visual reports cover the map reference workspace; use the teaching toolbar's export for the teaching board.
+**Explore data** switches to the reference workspace: South African records, municipal and ward maps, Census charts, country comparisons and history. It works without AI.
 
-## How an answer reaches the canvas
+## Lesson size
 
-1. The browser sends the question, recent conversation, visible board, selected item, map camera and active map layers to the same-origin Next.js endpoint.
-2. Next checks the request origin, size and rate limit, then calls the private FastAPI teaching service.
-3. FastAPI calls the OpenAI Responses API with `gpt-6-luna`, built-in web search and a structured `canvas_command` function. Provider response storage is disabled.
-4. GPT can research, propose a change, receive a validation result, and correct its proposal. It sees the existing component IDs so it can update a visual without replacing the rest of the board.
-5. The browser checks the complete batch again and applies it as one undo step. If the user changed the board or map during the answer, the changes are rejected and the user can ask again with the current context.
+In the legacy pipeline, every new AI explanation tour needs at least ten distinct teaching sections (storyboard lesson sizes are described [above](#map-first-storyboard-lessons-default)). Planning, script and storyboard schemas enforce this before publication. The AI must cover mechanisms, examples, relationships and relevant evidence; repeating an idea or splitting a sentence into extra sections does not satisfy the rule.
 
-Responses stream text and progress messages. Inline web citations are clickable. Visuals keep their source links and reporting dates. Map dots show details when selected; they do not have floating entity label cards.
+| Size     | When                                                              | Tour                                                                                                |
+| -------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Quick    | A concise explanation                                             | 10 short visual sections                                                                            |
+| Standard | One topic explained ("How are laws made?")                        | 10–12 meaningful sections                                                                           |
+| Auto     | The AI chooses the detail the question needs                       | 10–60 meaningful sections                                                                           |
+| In-depth | Broad, multi-part, comparative or historical questions             | 10–60 detailed sections, with optional **Read more** detail                                           |
 
-## Shared tools and checks
+The size switch chooses **Auto**, **Quick**, **Standard** or **In-depth**. Depth comes from covering the question clearly, explaining relationships and making further evidence available. Technical detail stays optional. Direct viewing requests and short conversational clarifications do not need a new tour. Existing saved lessons and bundled examples remain playable. Preparation takes additional model rounds; research speed and lesson complexity affect waiting time.
 
-The contract is defined in `lib/teaching.ts` and exported with `npm.cmd run canvas:contract` to `backend/canvas-contract.json`. Both runtimes validate against this contract. Commands create/update/remove a component, arrange or connect components, select/highlight/filter items, move a map camera, or move the board camera. Users and GPT use the same commands.
+The AI receives the supported object and control catalogue in every authoring phase, including exact scene fields and local player actions. Preparation results supply actual layer, feature, panel and panel-element IDs. Each planned visual purpose identifies the object, the change in focus and what the learner should notice. Publication rejects empty primary visuals and scenes repeated unchanged more than twice; cosmetic zoom changes do not count. Reusing a useful diagram or map with different relevant highlights, reveals, annotations or filters is encouraged. Geographic claims need sourced locations and measures; a nonspatial idea can use a diagram or chart as its primary view.
 
-No command runs arbitrary code or accepts HTML or renderer configuration. Source URLs must use HTTP or HTTPS. New AI source URLs must come from its web search results or sources already on the board. Coordinates, sizes, item counts, IDs and connection endpoints are checked. These checks reduce invalid output; they cannot prove that a source supports every AI claim. Follow the sources for important details.
+## Base maps
 
-Each visual has one of eight renderer types. React Flow places the visual frames and draws hierarchy/process diagrams; Cytoscape handles networks; ECharts handles numeric charts; MapLibre handles maps. The existing map workspace supplies the detailed country, municipal and ward controls.
+With `NEXT_PUBLIC_MAPTILER_KEY` set, lessons use MapTiler vector maps: **Detailed map** (dark streets style: place names, roads, rivers, parks and borders), **Terrain** (relief shading and contours), **Satellite** (imagery with labels) and **Plain (for data)** (a quiet background with few labels, for heatmaps and dot maps). Lesson colours sit beneath the map's own place names so towns stay readable. Without a key, or if MapTiler does not respond, the map falls back to darkened OpenStreetMap tiles (and EOX imagery for satellite); the plain map then shows country shapes only, like **Simple map**. A tour step can choose the base map; the learner can change it at any time from the menu at the top right.
 
-## Limits and hosting
+A step can also tilt the camera, or show **3D** terrain relief for mountains, valleys and river basins (MapTiler elevation with a key, otherwise the public Terrarium tiles from AWS Open Data).
 
-The first version allows 12 visuals, 16 commands per answer and four model rounds. Large questions should be explored in follow-ups. Diagrams use simple automatic placement. A complete drawing editor, arbitrary uploaded datasets, automatic new official boundary imports, and a native WebView wrapper are not included yet. No 3D features are needed.
+## What the AI can put on the map
 
-Netlify hosts Next.js; run FastAPI on a separate Python-capable host. Set `AI_SERVICE_URL` on Netlify and the same private `AI_SERVICE_TOKEN` on both services. Put the OpenAI key and model on FastAPI. Configure the existing shared rate limiter before enabling hosted paid AI. CORS alone does not authorize the teaching endpoint. Local testing does not publish or deploy the site.
+Every drawing tool shares one **style kit**, so the AI chooses meaning rather than pixels:
+
+| Option  | Choices                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour  | Named colours only, never raw codes: meanings (good, bad, neutral, warning, planned, historic) and hues (red, orange, amber, yellow, green, teal, blue, indigo, purple, pink, brown, grey)                                                                                                                                                                                                                                   |
+| Palette | For heatmaps: heat, blues, greens, oranges, purples, reds. For change: red-green, red-blue, brown-teal. Chosen by subject (greens for forests, blues for water)                                                                                                                                                                                                                                                              |
+| Icons   | Each of 45 place categories has its own icon: capital, city, town, government, parliament, court, police, military, embassy, border, port, airport, rail, road, power, coal, gas, hydro, nuclear, solar, wind, dam, water, mine, oil and gas, refinery, factory, farm, fishing, company, bank, market, telecoms, school, university, health, landmark, religious site, stadium, tourism, nature, protest, election, disaster |
+| Lines   | Solid, dashed (relationships, planned) or dotted; straight or curved; animated flow                                                                                                                                                                                                                                                                                                                                          |
+| Fill    | Hatched for disputed, planned or missing data                                                                                                                                                                                                                                                                                                                                                                                |
+| Labels  | Names, values, or none; small, medium or large; place names above, below, left or right of their marker                                                                                                                                                                                                                                                                                                                      |
+
+| Tool                                     | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Heatmap (areas, `heat`)                  | Regions or countries coloured by a number, on a smooth scale or in classes (breaks), with the value and its rank on hover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Two figures (areas, `bivariate`)         | One colour shows two figures at once (such as poverty and electricity access), with a 3 × 3 key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Growth and decline (areas, `diverging`)  | Change around zero (net migration, budget balance, population change)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Category map (areas, `categories`)       | Areas coloured by a label: ruling party (in its own colour), language, climate zone, legal system, trade bloc                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Highlight (areas, `highlight`)           | Emphasise a province, neighbours or a group of countries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Borders (areas, `outline`)               | A strong border only, solid or dashed: a disputed border, a former province, a special zone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Dot map (areas, `dots`)                  | One dot per share of each area's value, spread inside the area ("1 dot ≈ 50,000 people")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Years (area `frames`)                    | Figures for several years; the learner moves a slider or presses Play, and a tour step can show a given year                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Places                                   | Sourced points with category icons, plain dots, **bubbles** sized by value, or a **hotspot glow** where many points cluster; optionally numbered by rank                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Real shapes (`shapes`)                   | The real line of a railway, river, pipeline or highway, the outline of a park, lake or special zone (from OpenStreetMap), or the road route between places (OSRM). Shapes can carry callouts and marks, and corridors can follow them                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Links and routes                         | Lines between places or areas, through waypoints in order. Solid for a named route, dashed for relationships; arrows for direction, thickness for value, arcs for flows between countries, animated movement                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Zones                                    | Circles of a stated radius around a place or area; **distance rings** (several radii, labelled on the ring); **corridors** of a given width along a route                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Explanation cards                        | Notes pinned to a place or area: fact, **stat** (a big figure with a trend arrow), quote, comparison, person, organisation, **photo** (from Wikimedia Commons, with its credit)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Circles, arrows, labels (step marks)     | A ring around a region or place, a curved arrow between two things, a name on the map                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Measure, cross, pulse, size (step marks) | A distance line with its length in km; a cross over something that no longer exists; a pulsing point to draw the eye; a country's or region's outline at true size laid over another place. Marks take a colour                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Compare swipe                            | A step can show one areas layer (or year) left of a draggable divider and another right of it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Spotlight                                | Keeps chosen countries, regions or places bright while the rest of the base map dims; nearby places share one spotlight                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Tour                                     | 1–60 sections (bounded for reliability), sized to the question, optionally in chapters. Each step has narration, an optional longer explanation, up to 6 key points, up to 8 numbered callouts, up to 10 marks, a spotlight, the layers shown, what to emphasise and frame, a zoom scale, a base map, a camera view (flat, tilted, 3D), how many base-map labels show (all, the main ones, none), a year, a comparison, a panel to open, **reveal** (marks and callouts appear one after another) and an optional **map task** ("Click the province with the most people", with feedback). `extend_tour` inserts steps after an existing one |
+
+A coloured-area heatmap or growth-and-decline map needs at least three areas with values; a single country is compared with its neighbours or partners instead. A native population grid is different: one small geographic crop contains many independently inspectable source cells. The spotlight never dims the lesson's own colours, so a comparison stays readable.
+
+The learner can hover anything for its name, value and rank, switch whole layers or single categories off in the legend, move through years, drag the compare swipe, pick two regions to compare their figures side by side, and answer the map tasks and quizzes. Pointing at a panel row lights up its place on the map, and when zoomed in, a small overview map in the top-right corner shows where the view sits in the country.
+
+Docked panels: **Structure** (government or company hierarchy, shown as an outline in the panel and as a tree in full view), **Process** (law-making, a budget, how a company operates), **Connections** (ownership, who regulates whom), **Chart** (bar, line, pie, stacked, area, scatter, population pyramid, treemap, Sankey flows, waterfall), **Timeline**, **Facts** (a table, also for comparisons), **Explanation**, **Key figures** (big numbers), **Ranking** (a top list with bars, linked to the map), **In their words** (a quote from a law or a person), **Profile** (a person, institution or company), **Glossary** and **Quiz** (questions with feedback; answers can be places on the map). Panel items can point to a place or area on the map.
+
+Second-level regions can now be imported on demand with `get_administrative_boundaries`, wherever geoBoundaries has a gbOpen ADM2 release. Names, years and coverage differ by country. The import supplies boundaries, not regional statistics. See the [catalogue audit](map-tools-audit.md) for the complete tool inventory and its limits.
+
+Areas are countries (ISO codes such as `KE`), bundled first-level divisions, and sourced ADM2 IDs returned by the boundary-import tool. Lower levels such as wards are not universally available through this tool.
+
+## Detailed population heatmaps
+
+`get_population_grid` checks a small area against WorldPop Global2 R2025A and
+returns a sourced `grid` layer template. The AI supplies the returned year,
+resolution, bounds and source through the ordinary `set_layer` command. The app
+fetches the actual GeoTIFF, checks its projection and dimensions, and renders
+native cell values with nearest-cell colours. It does not smooth county totals
+or city markers into a fine population surface.
+
+The learner can inspect a cell, change its colour palette or opacity, toggle
+the layer, and use a different background. Colours use a logarithmic scale;
+the top legend value is a colour threshold, not a limit on the stored counts.
+Missing cells remain different from zero. The AI can restyle the same layer
+without rebuilding its tour. Changing the grid's data year requires a new grid
+request; changing a general map-year label does not replace raster data.
+
+Supported requests cover at most 0.3 degrees per side at nominal 100 m
+resolution or 3 degrees per side at nominal 1 km. Downloads, decoded dimensions
+and concurrent fetches are bounded. The source release is checked before live
+imports. R2025A covers 2015–2030; years after the 2025 release are projections.
+These are modelled population estimates, not live counts or household locations.
+
+Open **Examples → Nairobi, cell by cell** to try the pinned real-data crop.
+Its original 265 × 241 cells are about 100 m wide near the equator and carry
+WorldPop attribution, data year and CC BY 4.0 licensing. The source is
+[WorldPop's population-grid dataset](https://hub.worldpop.org/doi/10.5258/SOTON/WP00839).
+Run `npm run test:heatmap -- http://127.0.0.1:3301` against a local preview to
+exercise loading recovery, controls, real cell selection and mobile access.
+
+## Research tools the AI uses
+
+Local systems can use `get_local_infrastructure`: bounded OpenStreetMap water,
+power, transport or oil/gas features, or historical South African DWA2011 water
+records from the public DPME GIS service. Requests cover at most 0.8 degrees per
+side and return up to 120 features, with pagination and explicit scan limits.
+Unnamed assets, source pipe/line geometry and recorded attributes are retained.
+Geometry is simplified for display; missing segments are never joined or routed
+along roads. Returned features can extend outside the query box.
+
+The AI submits returned `dataRef` values in ordinary `places` and `shapes` layer
+templates with empty feature arrays. The backend fills the arrays with the
+retrieved records. Up to 120 shapes fit in one layer. Records persist in the
+lesson and survive follow-up styling without another network request.
+
+Click an imported asset for its original fields, record date, retrieval date
+and missing material/diameter/last-maintenance information. Source dates,
+inspection dates and maintenance frequencies are not last-maintenance dates.
+The DWA adapter's condition/frequency fields remain explicitly dated 2011.
+
+`set_asset_evidence` adds newly researched facts using `layer`, `element` and
+`facts`. Each fact has a label, value, source and `asset`, `scheme` or `area`
+scope. The server checks that the source was researched. These facts appear
+separately in the inspector and preserve the original record. Source checking
+does not prove that every generated claim is supported.
+
+For local water explanations, research supply origins, treatment, pumping,
+storage/distribution and official project or maintenance records. Reported
+connections without mapped alignment remain labelled schematic links;
+crossings/proximity do not establish junctions, flow or hydraulic behaviour.
+Missing underground distribution and asset registers remain explicit gaps.
+
+Open **Examples → Rustenburg's water network** for 14 water-facility records and 92
+bulk-pipeline features, with a separate January 2026 government project report.
+Run `npm run test:infrastructure -- http://127.0.0.1:3301` to check real feature
+selection, source details and asset follow-up in a local browser.
+
+| Tool                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web_search`            | Facts, laws, offices, figures and their sources                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `get_region_stats`      | Figures for every first-level region of any country, using that country's own divisions (counties, states, provinces, Länder…), keyed by area ID and ready for heatmaps: land area (calculated from the boundaries), population with its year, people per km², and where available HDI and life expectancy, plus each region's capital. South Africa also has Census 2011 and 2022 population, unemployment, employment absorption, GDP growth, schooling and medical-aid coverage from Stats SA |
+| `get_country_reference` | The country's first-level divisions with readable area IDs (`ke-nairobi`), what they are called, the boundary source, its land neighbours (found from shared borders) as a ready comparison set, and its facts: the latest national World Bank figures and its biggest cities with coordinates                                                                                                                                                                                                   |
+| `get_world_bank_data`   | Published World Bank values for about 30 indicators (population, GDP per person, electricity access, literacy, exports, resource rents…) for chosen countries or all countries. Times out after 12 seconds and falls back to bundled figures where the app has them                                                                                                                                                                                                                              |
+| `find_places`           | Coordinates for up to 15 named places at once, with a link to check each and whether it is a published point or an approximate centre. Cities in the bundled list answer instantly; anything else comes from OpenStreetMap, at one request per second as its usage policy asks                                                                                                                                                                                                                   |
+| `find_shapes`           | Real lines and outlines by name from OpenStreetMap (Nominatim, then Overpass for lines such as railways), or the road route through given points (OSRM). Shapes are simplified on the server and kept there; the AI only handles a short ref, so it never writes coordinates                                                                                                                                                                                                                     |
+| `find_facilities`       | Facilities of one kind in a country: power stations and airports instantly from bundled open data; ports, mines, oil and gas, dams, hospitals, universities, prisons, stadiums, border crossings, rail stations, courts and embassies from OpenStreetMap                                                                                                                                                                                                                                         |
+| `find_images`           | Freely licensed photos from Wikimedia Commons with author and licence, for photo cards. Only these photos can appear on the map                                                                                                                                                                                                                                                                                                                                                                  |
+
+Research tools run in parallel. The board tool (`canvas_commands`) takes a batch of content changes: add, update or remove layers and panels, set or extend the tour, highlight panel items and clear the board. The separate `map_action` tool operates the shared viewing controls: camera, base map, layers, selection, year and tour navigation. Learners can use these controls directly too.
+
+### Regional figures for every country
+
+Regional population, HDI and life expectancy come from **Wikidata** (CC0), bundled in `data/region-stats.json` so lessons never wait on it. Subdivisions are matched to the app's boundaries by their ISO 3166-2 code, or by name (in English, Spanish, French, Portuguese, German, Dutch, Italian, Arabic or Russian) where a boundary has no code. Each value keeps the year of its latest dated statement; when years differ between regions, the AI is told to say so. Refresh the file with:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\build-region-stats.py
+```
+
+It makes a few dozen requests to the Wikidata Query Service, a few seconds apart, and reports how many regions it matched. Regions without an ISO code or a matching name (for example Madagascar's 22 regions and Italy's five macro-regions) get land area only.
+
+### National figures and biggest cities
+
+`data/country-facts.json` holds, for every country, the latest value of each indicator in the World Bank catalogue above (with its year), and its biggest cities (up to 25, plus the capital) with coordinates and approximate population from **GeoNames** (both CC BY 4.0). Districts within 10 km of a bigger listed city, and large entries with almost no other names, are left out. Refresh it with:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\build-country-facts.py
+```
+
+### Power stations and airports
+
+`data/facilities.json` holds the 60 largest power stations of each country (fuel, capacity, first year) from the **WRI Global Power Plant Database** v1.3 (CC BY 4.0, data to 2021), and airports with scheduled flights from **OurAirports** (public domain). Refresh it with:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\build-facilities.py
+```
+
+Other facility kinds and railway lines come from the public Overpass servers, which are often busy: the service tries four of them within 20 seconds and otherwise tells the AI to draw a schematic link and say so.
+
+## How an answer reaches the map
+
+1. The browser sends the question, recent conversation, the lesson on the map and the chosen country to the same-origin Next.js endpoint. The teaching service adds the country's reference (regions, neighbours), regional figures, national figures and biggest cities straight away, so the AI does not spend a round asking for them: a population heatmap with the main cities marked can be built in the first round.
+2. Next checks the request origin, size (up to 1.2 MB) and rate limit, then calls the private FastAPI teaching service.
+3. FastAPI calls the OpenAI Responses API with web search and the tools above. Provider response storage is disabled.
+4. Each command is checked against the shared contract. Readable area IDs are translated to boundary IDs. Sources and places the research never found are dropped (the AI is told what was dropped); a layer is rejected only if nothing in it can be verified. Tour steps that mention something not on the map lose that reference instead of failing.
+5. The AI researches, jointly plans the teaching and visuals, writes and sections the complete explanation, prepares shared objects and publishes scene sections. The local player executes the scenes without further GPT calls. Research wrap-up budgets are 45 seconds for quick, 95 for standard, 115 for Auto and 140 for in-depth; request limits are 120, 200, 230 and 230 seconds. The website allows up to 240 seconds.
+6. Each accepted part of the lesson is sent to the browser at once and drawn while the AI is still working (for example while it adds detail after the review). All parts of one answer form a single undo step, and a later part never moves a learner who is already touring. A clean lesson that arrives with its reply finishes without another round.
+7. The browser applies each part on top of the map as it is now, so moving through the tour while the AI works does not discard the answer.
+
+Each answer logs one line with its duration, rounds, searches, tools and validation problems (never the question or answer).
+
+## Checks and limits
+
+### Testing map control
+
+Try **“Explain Kenya GDP in depth”** with **In-depth** selected. The lesson should connect its figures to distinct geographic scenes, including close studies of relevant regions or places. GDP figures need their actual source and year; population and land area are not substitutes for economic output. Routes without verified geometry are labelled schematic.
+
+While touring, select a place and ask **“Zoom into this on satellite”**. Then try **“Hide the county layer”**, **“Show that layer again”**, or **“Return to the first step”**. The AI has a validated `map_action` tool for these requests, including camera framing, scale, zoom, bearing, pitch, base map, visible layers, selection and year. These viewing actions reuse the lesson and do not consume undo history. A base-map change without targets keeps the current location; tour navigation restores the step's view.
+
+The teacher receives the actual map camera, bounds, base map, selected item, hidden layers, category filters, year and current tour step. The scene review checks repeated frames, distinct close studies and specific pointers; a national spotlight alone does not count. After two research rounds, further research tools are withdrawn so the AI constructs the lesson with the evidence available. A requested map revision must call the construction tool. Missing data remains a stated limitation.
+
+The contract is defined in `lib/teaching.ts` and exported with `npm.cmd run canvas:contract` to `backend/canvas-contract.json`. Both sides validate against it. No command runs code or accepts HTML. Source URLs must use HTTP or HTTPS, and links are compared without `www.`, trailing slashes or tracking parameters. Limits: 24 layers, 16 panels, 60 tour sections, 8 callouts per step, 80 commands per answer, 250 areas, 120 places and 40 zones per layer. These checks reduce invalid output; they cannot prove that a source supports every claim. Follow the sources for important details.
+
+Netlify hosts Next.js; run FastAPI on a separate Python-capable host. Set `AI_SERVICE_URL` on Netlify and the same private `AI_SERVICE_TOKEN` on both services. Put the OpenAI key and model on FastAPI. The teaching service calls the World Bank API, OpenStreetMap Nominatim, the public Overpass servers, the OSRM demo router and Wikimedia Commons; it identifies itself with a generic application name and keeps to their usage limits. Configure the shared rate limiter before enabling hosted paid AI.
 
 ## Verification
 
-`npm.cmd test` checks canvas behavior and the Next proxy. `npm.cmd run test:api` checks FastAPI with simulated provider responses. `npm.cmd run test:teaching` checks the browser without paid AI calls. Build with `npm.cmd run build:verify` for an isolated preview. Real provider checks are separate and use the configured account's API allowance.
+`npm.cmd test` checks lessons, tours, map helpers, diagram layout and follow-up parsing. `npm.cmd run test:api` checks FastAPI, the research tools and source handling with simulated responses. `npm.cmd run test:teaching` checks the Learn view in a browser without paid AI calls. Real provider checks use the configured account's API allowance.

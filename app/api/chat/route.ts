@@ -1,10 +1,10 @@
 import { isAllowedOrigin } from "@/lib/request-security";
-import { chatRequestSchema } from "@/lib/actions";
-import { localGuide } from "@/lib/guide";
+import { chatRequestSchema } from "@/lib/chat-request";
 import { runAgent } from "@/lib/agent";
 import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
-export const maxDuration = 120;
+// In-depth explainer lessons can take up to about 22 minutes (see BUDGETS in backend/storyboard.py).
+export const maxDuration = 1400;
 export async function POST(req: Request) {
   try {
     if (!isAllowedOrigin(req))
@@ -12,10 +12,10 @@ export async function POST(req: Request) {
         { error: "Request origin is not allowed." },
         { status: 403 },
       );
-    if (Number(req.headers.get("content-length") || 0) > 240000)
+    if (Number(req.headers.get("content-length") || 0) > 1200000)
       return Response.json({ error: "Message is too large." }, { status: 413 });
     const raw = await req.text();
-    if (new TextEncoder().encode(raw).length > 240000)
+    if (new TextEncoder().encode(raw).length > 1200000)
       return Response.json({ error: "Message is too large." }, { status: 413 });
     let json: unknown;
     try {
@@ -46,6 +46,8 @@ export async function POST(req: Request) {
         try {
           if (paid) await runAgent(parsed.data, emit, req.signal);
           else {
+            // The offline guide reads the curated knowledge base; load it only when needed.
+            const { localGuide } = await import("@/lib/guide");
             const reply = localGuide(parsed.data);
             emit({ type: "delta", text: reply.message });
             emit({

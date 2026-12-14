@@ -1,4 +1,4 @@
-import { mockStreetTiles } from "./browser-map-fixtures.mjs";
+import { mockStreetTiles, startInExplore } from "./browser-map-fixtures.mjs";
 import { chromium } from "playwright-core";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -58,6 +58,7 @@ try {
     acceptDownloads: true,
     reducedMotion: "reduce",
   });
+  await startInExplore(context);
   await mockStreetTiles(context);
   const page = await context.newPage();
   observe(page);
@@ -213,11 +214,13 @@ try {
   );
   await page
     .locator(".panel-tabs")
-    .getByRole("button", { name: "Assistant", exact: true })
+    .getByRole("button", { name: "AI teacher", exact: true })
     .click();
+  // Uses the offline local guide; run without OPENAI_API_KEY.
   await page
-    .getByRole("button", { name: "From power station to home", exact: true })
-    .click();
+    .getByLabel("Ask the AI teacher", { exact: true })
+    .fill("Show how electricity reaches homes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.locator(".action-receipt").first().waitFor();
   assert.ok(
     await page
@@ -449,6 +452,7 @@ try {
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  await startInExplore(mobileContext);
   await mockStreetTiles(mobileContext);
   const mobile = await mobileContext.newPage();
   observe(mobile);
@@ -497,10 +501,10 @@ try {
   await mobile.getByLabel("Open assistant", { exact: true }).click();
   await mobile
     .locator(".panel-tabs")
-    .getByRole("button", { name: "Assistant", exact: true })
+    .getByRole("button", { name: "AI teacher", exact: true })
     .click();
   await mobile
-    .getByLabel("Ask Civic Intelligence", { exact: true })
+    .getByLabel("Ask the AI teacher", { exact: true })
     .fill("Show electricity");
   await mobile.getByLabel("Send message", { exact: true }).click();
   await mobile
