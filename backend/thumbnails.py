@@ -175,9 +175,21 @@ def render_scene(doc, section):
                 draw.ellipse([x - r, y - r, x + r, y + r], fill=(127, 209, 255, 150), outline=(15, 26, 29))
         elif layer["kind"] == "links":
             for k in layer["links"]:
-                a, b = _anchor(doc, k["from"]), _anchor(doc, k["to"])
-                if a and b:
-                    draw.line([view(*a), view(*b)], fill=(233, 184, 114, 220), width=2)
+                path = [_anchor(doc, r) for r in (k["from"], *k["via"], k["to"])]
+                if all(path):
+                    draw.line([view(*p) for p in path], fill=(233, 184, 114, 220), width=3 if layer.get("drawn") else 2)
+        elif layer["kind"] == "zones":
+            # Circles and rings around their centre (a corridor is shown at its middle); drawn areas round their corners.
+            for z in layer["zones"]:
+                at = _anchor(doc, z["anchor"])
+                if at:
+                    x, y = view(*at)
+                    r = max(4, z["radiusKm"] / 111 * view.scale)
+                    draw.ellipse([x - r, y - r, x + r, y + r], fill=(95, 209, 196, 40), outline=(95, 209, 196), width=2)
+            for p in layer.get("polygons") or []:
+                corners = [_anchor(doc, a) for a in p["anchors"]]
+                if all(corners) and len(corners) >= 3:
+                    draw.polygon([view(*c) for c in corners], fill=(95, 209, 196, 50), outline=(95, 209, 196))
         elif layer["kind"] == "shapes":
             for s in layer["shapes"]:
                 for line in _lines(s["geometry"]):

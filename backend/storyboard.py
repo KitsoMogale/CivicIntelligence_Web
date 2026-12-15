@@ -24,7 +24,8 @@ import httpx
 
 from jsonschema.exceptions import ValidationError
 from backend.datasets import GET_DATASET_TOOL, DatasetStore, data_pack, get_dataset, register_tool_result
-from backend.patterns import BASEMAPS, CUES, PALETTES, PATTERNS, LessonCompiler, SceneError
+from backend.patterns import (BASEMAPS, CUES, DRAWINGS, LINE_STYLES, MOVES, PALETTES, PATTERNS, PEN_COLORS, LessonCompiler,
+                              SceneError)
 from backend.reference import country_facts, country_reference
 from backend.response_policy import partition_incomplete_output, response_diagnostics
 from backend.scene_checks import lesson_report
@@ -123,16 +124,42 @@ PANEL_SCHEMA = {
     "description": "A diagram docked beside the map, or null: a flow for who does what or where the money goes, a bar or pie "
                    "chart for researched figures (tariff blocks, a budget split, losses by type)",
 }
+MOVE_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["do", "targets", "to", "text", "km"],
+    "properties": {
+        "do": {"type": "string", "enum": MOVES},
+        "targets": {"type": "array", "maxItems": 8, "items": {"type": "string"},
+                    "description": "Place, shape or area IDs, or this bit's drawing IDs, in order"},
+        "to": {"type": "string", "description": "The other end for arrow, measure and size (an ID), else empty"},
+        "text": {"type": "string", "description": "Under 50 characters: the label, the region's name, the traveller; or empty"},
+        "km": {"anyOf": [{"type": "number"}, {"type": "null"}], "description": "The distance for within, else null"},
+    },
+}
+DRAWING_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["id", "kind", "through", "km", "label", "style", "color"],
+    "properties": {
+        "id": {"type": "string", "description": "Short slug, unique in the lesson; moves point at it"},
+        "kind": {"type": "string", "enum": DRAWINGS},
+        "through": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"},
+                    "description": "Place, shape or area IDs it is drawn through, between or around, in order (for a band: the line "
+                                   "it follows, a shape ID or this bit's line drawing)"},
+        "km": {"anyOf": [{"type": "number"}, {"type": "null"}],
+               "description": "Radius of a circle or the outer ring; half the width of a band; else null"},
+        "label": {"type": "string", "description": "Under 50 characters, written on the map: what the drawing shows"},
+        "style": {"type": "string", "enum": LINE_STYLES},
+        "color": {"type": "string", "enum": PEN_COLORS},
+    },
+}
 SCENE_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["id", "chapter", "title", "beats", "pattern", "data", "focus", "panel", "sources", "check", "palette", "basemap",
-                 "years"],
+    "required": ["id", "chapter", "title", "beats", "pattern", "data", "focus", "drawings", "panel", "sources", "check", "palette",
+                 "basemap", "years"],
     "properties": {
         "id": {"type": "string", "description": "Short slug, unique in the lesson"},
         "chapter": {"type": "string", "description": "The chapter this bit belongs to, exactly as named in the outline"},
         "title": {"type": "string", "description": "The bit's heading in the contents list, under 50 characters"},
         "beats": {"type": "array", "minItems": 3, "maxItems": 4, "description": "3 paragraphs of the explanation (4 when the bit needs it)", "items": {
-            "type": "object", "additionalProperties": False, "required": ["text", "card", "number", "cue", "targets"],
+            "type": "object", "additionalProperties": False, "required": ["text", "card", "number", "cue", "targets", "moves"],
             "properties": {
                 "text": {"type": "string", "description": "One paragraph of the explanation itself (60-110 words): what, how, why, "
                          "who is responsible, technical and financial facts with years. Never describe the map"},
@@ -140,7 +167,11 @@ SCENE_SCHEMA = {
                 "number": NUMBER_SCHEMA,
                 "cue": {"type": "string", "enum": CUES, "description": "What changes on the map while this paragraph plays"},
                 "targets": {"type": "array", "maxItems": 6, "items": {"type": "string"}},
+                "moves": {"type": "array", "maxItems": 3, "items": MOVE_SCHEMA,
+                          "description": "Up to 3 things the map does while this paragraph plays, after its cue; empty when the cue is enough"},
             }}},
+        "drawings": {"type": "array", "maxItems": 4, "items": DRAWING_SCHEMA,
+                     "description": "The teacher's own drawings for this bit (illustrative, never a mapped route), or empty"},
         "pattern": {"type": "string", "enum": PATTERNS,
                     "description": "How the map shows this bit; 'keep' leaves the previous bit's map as it is"},
         "data": {"type": "array", "maxItems": 2, "items": {"type": "string"},
@@ -190,6 +221,10 @@ CARDS: a paragraph may pin one card to the feature it is about (anchor = a place
 
 FIGURES AND DIAGRAMS: when a paragraph turns on one figure (a volume, a budget, a tariff, a loss rate, a debt), give it that number (value, unit and a label with the year) and cue "number": it appears big over the map while the paragraph plays. When a bit explains something the map cannot show, give it a panel docked beside the map: a flow of 2-8 steps for a chain (who is responsible for what, from the bulk supplier to the household; where the money comes from and where it goes), or a bar or pie chart of 2-8 researched figures to compare (tariff blocks, a budget split, losses by type, sources of supply). Anchor each item to its place or area ID when it has one. Use panels in about a quarter of the bits, mostly in the chapters on responsibility and money; a keep bit holds the panel of the bit before it unless it has its own.
 
+DRAWINGS AND MOVES: like a teacher with a pen, a bit can draw on the map, and each paragraph can move the map, so it shows exactly what the paragraph explains.
+- drawings (at most 4 in a bit, each with an id that moves point at): line (through 2-12 places, shapes or areas in order: a supply route, a link between two works, a border being explained), arrow (movement from the first to the last, through those between: water released downstream, money paid to a utility, people moving), area (an outline around 3-12 places or areas: a coalfield, a service area, a region with no published outline), circle (km around each of up to 6 places: a reach, a danger zone), rings (one third, two thirds and all of km from one place), band (km either side of a line: a shape ID or a line drawing). Anchor every drawing on IDs from the bit's datasets or research results (places, shapes, areas, ISO codes), never on coordinates. A drawing is illustrative and the map marks it as drawn: never draw a real route or boundary that find_shapes can supply. Label it with what it shows, in a few words ("Water released into the Vaal", "50 km reach"), never with "schematic" or "not a route". Draw what spans the bit's view (an arrow between two points a few kilometres apart is too small to see in a city-wide view), and draw each thing once: a later bit about it can keep the map. Colours: blue for water, yellow for power, orange for oil and gas, green for land, red for danger or losses, purple for money; dashed for planned or uncertain.
+- moves (up to 3 a paragraph, after its cue; most paragraphs need one or two): shots wide (the targets in their region), medium (a city or valley), close (a physical site, tilted, in satellite view) and relief (tilted over 3D terrain: mountains, valleys, a dam in its gorge), each replacing the cue's camera move; show (a drawing, or a layer's places, appears now: a drawing a later paragraph shows stays hidden until then); trace (a line draws itself: a line or arrow drawing, or a found line); travel (a token through 2-8 stops in order; text = what travels); spotlight (dim everything else); marks: label (text on one target, or names on several), region (the name of a region, basin or range in spaced capitals across it: "HIGHVELD", "VAAL BASIN"; once per area, and never a caption or a topic, which belong in a card), circle, cross (closed, failed or cancelled), pulse (look here), pointer (points at one target, with text), arrow (from the target to "to", with text), measure (a line from the target to "to" with its distance), size (an area's or shape's outline moved onto "to" at true size), underline and bracket (along an area's or shape's edge); analysis: within (km around a place or along a line: lights up and counts what the lesson maps inside), nearest (from a place: the nearest of the targets after it, or of all the bit's places, with the distance); side_by_side (compare bits: two maps side by side instead of a swipe). Targets are IDs from the bit's datasets, research results or drawings; a place or line research found outside the bit's datasets is added to its map.
+
 PATTERNS (choose per bit; each dataset summary lists the patterns it "suits")
 - keep: the previous bit's map stays; data, focus and the rest are ignored.
 - establishing: the country among its neighbours (a peers dataset), camera flies in from the region.
@@ -207,7 +242,7 @@ PATTERNS (choose per bit; each dataset summary lists the patterns it "suits")
 - network: real infrastructure from get_local_infrastructure (its "-assets" places and "-network" shapes datasets together): the camera frames the system; cue trace to draw the mains, focus or label to point at a reservoir, pump station or works, zoom to go close.
 Cues: overview (show the scene), focus (spotlight targets), top / bottom (point out extremes with their values), number (the paragraph's number, big over the map), change (time-lapse), flows (animate flows), trace (draw the route), travel (journey through the stops), compare, zoom, label, pause. Targets are IDs from the datasets or focus (empty lets the engine choose, e.g. the largest values).
 
-SHOTS: vary them like a good video. Use at least 6 different patterns besides keep. Let the data itself move in at least one bit of every chapter, about a quarter of all bits: change (a dataset with frames plays its years), flows (export partners), route (a river, tunnel, pipeline, railway or road from find_shapes draws itself), network (its mains draw themselves), or value_chain (a token travels through places in order: for a supply system, from the source dam through the transfer tunnel or pipeline, the treatment works and the pumping stations to the reservoirs and the city; for an economy, from mine or farm to factory to port; one through the data pack's cities is always possible). Find the places and lines these bits need while you research. Zoom in on the key places. Never use one pattern other than keep three times in a row. Frame the same area at most twice in a row (keep bits included): when a chapter stays in one city, move between its network, a reservoir or works close up, a pipeline or river, and the city's outline. When get_local_infrastructure returns a city's assets and network, show them with pattern network in at least two bits.
+SHOTS: vary them like a good video. Use at least 6 different patterns besides keep. Let the data itself move in at least one bit of every chapter, about a quarter of all bits: change (a dataset with frames plays its years), flows (export partners), route (a river, tunnel, pipeline, railway or road from find_shapes draws itself), network (its mains draw themselves), or value_chain (a token travels through places in order: for a supply system, from the source dam through the transfer tunnel or pipeline, the treatment works and the pumping stations to the reservoirs and the city; for an economy, from mine or farm to factory to port; one through the data pack's cities is always possible). Find the places and lines these bits need while you research. Zoom in on the key places. Never use one pattern other than keep three times in a row. Frame the same area at most twice in a row (keep bits included): when a chapter stays in one city, move between its network, a reservoir or works close up, a pipeline or river, and the city's outline. When get_local_infrastructure returns a city's assets and network, show them with pattern network in at least two bits. Draw or measure on the map in at least a third of the bits and in every chapter (the checks count them): a drawing; a region, measure, arrow, pointer, size, cross, underline or bracket mark; or within or nearest. Use moves wherever they help the map follow the explanation closely: an arrow for a movement the paragraph describes, a line between the things it connects, within or a circle for a reach, a region name for an area it names, measure for a distance it gives, a cross on a works that failed, a close or relief shot of the physical site. Chapters about responsibility and money draw too, where the thing has a place: money passing from the national government's capital to the city or province (purple, labelled with the amount and year), the area each body serves, the works or dams a body runs. A relationship between offices in the same city is not worth drawing: show who does what in a flow panel.
 
 SIZE: {scenes}. End with a recap chapter that brings the whole picture together: the main parts, who is responsible, the money, and the key challenges and plans.
 
@@ -219,10 +254,15 @@ REPLY (summary): 2-3 sentences that answer the question, then a line "Next quest
 LESSON_PROBLEMS = ("no scene animates",)
 CRITIC = ("This picture shows the bits of your lesson as the learner sees them after all their paragraphs, numbered in order "
           "(the first 32). Automatic checks found: {issues}. Improve weak bits: a crowded or unreadable map (too many layers, "
-          "labels or cards at once), an empty map, a map that does not show what the bit explains, or a camera that is not where "
-          "the explanation is. Bits that keep the previous map on purpose are fine. When the checks say too little moves, you must "
+          "labels or cards at once), an empty map, a map that does not show what the bit explains (draw it with the pen: an arrow, "
+          "a line, an area, a region's name, a measured distance; or move to it: a close or relief shot), or a camera that is not "
+          "where the explanation is. Bits that keep the previous map on purpose are fine. When the checks say too little moves, you must "
           "turn that many bits into moving ones (change, flows, route, network, or value_chain with at least two stops in "
-          "order), in chapters where nothing moves yet, keeping their paragraphs. Send compose_lesson with replacement bits "
+          "order), in chapters where nothing moves yet, keeping their paragraphs. When the checks say too few bits draw or "
+          "measure on the map, you must add drawings or marks to that many bits, in the chapters named, keeping their "
+          "paragraphs: draw what a paragraph describes (an arrow for water, money or goods passing between places or bodies, "
+          "a line between things it connects, an area or a region's name for an area it names, a measure for a distance it "
+          "gives, within for a reach, a cross for a failure), never decoration. A drawing repeated from an earlier bit, or a region's name used as a caption, does not count. Send compose_lesson with replacement bits "
           "(same ids, existing dataset IDs, the same paragraphs unless they need fixing) for at most 6 bits. If no bit needs "
           "work, reply with the single word OK.")
 

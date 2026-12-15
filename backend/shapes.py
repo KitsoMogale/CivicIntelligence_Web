@@ -190,11 +190,13 @@ async def _named_shape(query, country, client):
     for r in await _nominatim(client, params):
         geometry = r.get("geojson") or {}
         if geometry.get("type") in ("LineString", "MultiLineString", "Polygon", "MultiPolygon"):
-            return geometry, r.get("display_name", query), f"https://www.openstreetmap.org/{r['osm_type']}/{r['osm_id']}"
+            # What it is on the map ("waterway/river", "landuse/reservoir"), so it is drawn in the look of its kind.
+            feature = f"{r.get('category') or r.get('class') or ''}/{r.get('type') or ''}".strip("/")
+            return geometry, r.get("display_name", query), f"https://www.openstreetmap.org/{r['osm_type']}/{r['osm_id']}", feature
     # Lines such as railways are often not indexed by Nominatim: look them up by name,
     # then by shorter forms of it ("Mombasa-Nairobi Standard Gauge Railway" -> "Standard Gauge Railway").
     if not country:
-        return None, None, None
+        return None, None, None, None
     words = [w for w in re.split(r"[\s,\-\u2013\u2014/]+", query) if w]
     names = []
     for n in (len(words), 3, 2):
@@ -212,9 +214,11 @@ async def _named_shape(query, country, client):
         lines = [l for l in lines if len(l) >= 2]
         if lines:
             first = elements[0]
-            return ({"type": "MultiLineString", "coordinates": lines}, first.get("tags", {}).get("name", name),
-                    f"https://www.openstreetmap.org/way/{first['id']}")
-    return None, None, None
+            tags = first.get("tags", {})
+            key = next((k for k in ("waterway", "railway", "man_made", "power", "highway") if k in tags), "")
+            return ({"type": "MultiLineString", "coordinates": lines}, tags.get("name", name),
+                    f"https://www.openstreetmap.org/way/{first['id']}", f"{key}/{tags[key]}" if key else "")
+    return None, None, None, None
 
 
 async def _road_route(points, client):
@@ -242,8 +246,9 @@ async def _lookup(q, client):
             url = "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=" + ";".join(
                 f"{p[1]:.4f},{p[0]:.4f}" for p in route[:10])
             name, source_title = query or "Road route", "OSRM route on OpenStreetMap roads · " + (query or "route")
+            feature = "highway/route"
         else:
-            geometry, name, url = await _named_shape(query, country, client)
+            geometry, name, url, feature = await _named_shape(query, country, client)
             if not geometry:
                 return {"query": query, "error": "Not found as a mapped line or area. Try the local or official name, or draw it as a link (say it is schematic)."}, None
             source_title, km = "OpenStreetMap · " + str(name)[:180], None
@@ -254,7 +259,7 @@ async def _lookup(q, client):
         return {"query": query, "error": "The shape could not be simplified for the map."}, None
     line = "Line" in geometry["type"]
     return {
-        "query": query, "name": str(name)[:200], "kind": "line" if line else "area",
+        "query": query, "name": str(name)[:200], "kind": "line" if line else "area", "feature": str(feature or "")[:80],
         **({"lengthKm": km if km is not None else _length_km(geometry)} if line else {}),
         "center": _center(geometry),
         "source": {"title": source_title, "url": url, "date": None},

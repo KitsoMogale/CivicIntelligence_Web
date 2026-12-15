@@ -11,6 +11,8 @@ scene-tour section (scene, teachingActions, beats) and the matching legacy
 tour step. The lesson is valid after every scene, so it can stream.
 """
 import copy
+import hashlib
+import json
 import math
 import re
 
@@ -27,6 +29,64 @@ CUES = ["overview", "focus", "top", "bottom", "number", "change", "flows", "trac
         "zoom", "label", "pause"]
 PALETTES = ["auto", "heat", "blues", "greens", "oranges", "purples", "reds", "red-blue", "red-green", "brown-teal"]
 BASEMAPS = ["auto", "detailed", "terrain", "satellite", "plain"]
+# The teacher's pen: what a bit can draw (illustrative, never claimed as a mapped route or boundary).
+DRAWINGS = ["line", "arrow", "area", "circle", "rings", "band"]
+PEN_COLORS = ["auto", "blue", "red", "green", "orange", "purple", "yellow", "teal", "grey"]
+LINE_STYLES = ["solid", "dashed", "dotted"]
+DRAWN_NOTE = "Drawn by the teacher to explain the idea; not a mapped route or boundary."
+# A drawing's label says what it shows. The map already marks it as drawn, so "(schematic)" or "; not a pipeline route" in
+# the label only repeats the legend.
+DISCLAIMER = re.compile(r"\s*(?:\((?:schematic|illustrative|indicative)[^)]*\)|[;,:\u2013\u2014-]\s*"
+                        r"(?:schematic|illustrative|indicative|not (?:a|an|the)\b[^;,.]*?\b(?:route|pipeline|pipe|tunnel|line|"
+                        r"boundary|border|path|map)s?\b).*)$", re.I)
+# What a paragraph can do on the map, up to three at a time, after its cue (see compile).
+SHOT_MOVES = ("wide", "medium", "close", "relief")
+MARK_MOVES = ("label", "region", "circle", "arrow", "measure", "size", "cross", "pulse", "underline", "bracket", "pointer")
+MOVES = [*SHOT_MOVES, "show", "trace", "travel", "spotlight", *MARK_MOVES, "within", "nearest", "side_by_side"]
+# The browser takes at most 12 actions in a paragraph and 40 in a bit. A paragraph's moves stop at 8 actions, leaving
+# room for its card, the opening shot and the bit's motion, and short of the bit's total less what later paragraphs need.
+BEAT_ACTIONS, SCENE_ACTIONS, PARAGRAPH_RESERVE = 8, 40, 7
+# style.kind: the usual look of a kind of feature, so a lesson never designs symbols. The first match wins:
+# a "water tunnel" is water, an "oil pipeline" is a pipeline.
+KIND_LOOKS = (
+    (re.compile(r"waterway|natural/water|\bwater|reservoir|\bdam\b|\blake|\brivers?\b|canal|aqueduct|wetland|"
+                r"spring|estuary|lagoon", re.I), "blue"),
+    (re.compile(r"pipeline|\boil\b|\bgas\b|petroleum|refinery", re.I), "orange"),
+    (re.compile(r"\bpower\b|transmission|substation|\bpylons?\b", re.I), "yellow"),
+    (re.compile(r"railway|\brail\b|\btrains?\b|\bmetro\b|gautrain", re.I), "grey"),
+    (re.compile(r"highway|\broads?\b|motorway|freeway|\broute\b", re.I), "amber"),
+    (re.compile(r"\bparks?\b|protected|forest|\bwoods?\b|nature reserve|game reserve|leisure/", re.I), "green"),
+    (re.compile(r"quarry|\bmines?\b|mining", re.I), "brown"),
+)
+
+
+def kind_look(texts):
+    """The usual colour of features of one kind (water blue, rail grey, roads amber), or auto when they differ."""
+    looks = {next((color for pattern, color in KIND_LOOKS if pattern.search(t or "")), "auto") for t in texts}
+    return looks.pop() if len(looks) == 1 else "auto"
+
+
+def km_between(a, b):
+    """Great-circle distance in km between two (longitude, latitude) points."""
+    lon1, lat1, lon2, lat2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 12742.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def km_to_lines(point, lines):
+    """Shortest distance in km from a point to lines of (longitude, latitude) points (flat within a region)."""
+    best, k = math.inf, math.cos(math.radians(point[1]))
+    for line in lines:
+        flat = [((p[0] - point[0]) * 111.32 * k, (p[1] - point[1]) * 110.574) for p in line]
+        for (ax, ay), (bx, by) in zip(flat, flat[1:] or flat):
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def km_text(km):
+    return str(round(km)) if km >= 10 else f"{round(km, 1):g}"
 # The patterns that are mostly about coloured data read best on a quiet base map.
 DATA_PATTERNS = {"distribution", "concentration", "change", "number", "contrast", "compare"}
 SLUG = re.compile(r"[^a-z0-9-]+")
@@ -154,6 +214,7 @@ def canon_section(section, step):
 
 
 def camera(targets=(), scale="country", zoom=None, center=None, pitch=0, bearing=0, basemap="keep", duration=1800):
+    """A tilted camera over the terrain base map raises the relief (see LearnMap)."""
     return {"targets": list(targets)[:40], "bounds": None, "center": center, "zoom": zoom, "scale": scale,
             "bearing": bearing, "pitch": pitch, "basemap": basemap, "durationMs": duration}
 
@@ -325,8 +386,13 @@ class LessonCompiler:
                 shapes[-1]["asset"] = asset
         if not shapes:
             raise SceneError("The route or outline is not available; call find_shapes and use the returned dataset.")
-        return {"id": lid, "kind": "shapes", "title": dataset["title"][:180], "unit": "", "style": "auto",
-                "shapes": shapes, "sources": self._sources([dataset]), "asOf": None}
+        # Drawn in the look of their kind: a local network by what it carries, a found shape by its mapped type and name.
+        network = dataset["title"] if str(dataset["id"]).endswith("-network") else ""
+        looks = [f"{network} {s.get('feature') or ''} {s['label']}" for s in chosen if s["id"] in {x["id"] for x in shapes}]
+        layer = {"id": lid, "kind": "shapes", "title": dataset["title"][:180], "unit": "", "style": "auto",
+                 "shapes": shapes, "sources": self._sources([dataset]), "asOf": None}
+        color = kind_look(looks)
+        return {**layer, "color": color} if color != "auto" else layer
 
     # ------------------------------------------------------------- panels
     def ranking_panel(self, dataset, highlight=(), pointed=()):
@@ -376,7 +442,8 @@ class LessonCompiler:
     def _drawn(self):
         """Every feature ID on the map's layers (the browser accepts these as targets)."""
         known = {x["id"] for layer in self.layers.values()
-                 for x in (layer.get("places") or []) + (layer.get("shapes") or []) + (layer.get("areas") or [])}
+                 for x in (layer.get("places") or []) + (layer.get("shapes") or []) + (layer.get("areas") or [])
+                 + (layer.get("links") or []) + (layer.get("zones") or []) + (layer.get("polygons") or [])}
         return known | {layer["id"] for layer in self.layers.values() if layer.get("kind") == "grid"}
 
     def diagram_panel(self, spec, sid, valid_targets, urls=()):
@@ -509,6 +576,115 @@ class LessonCompiler:
                  if d["kind"] in ("places", "shapes") and all(d is not x for x in drawn) and held(d)]
         return sorted(found, key=lambda d: -len(held(d)))
 
+    def pull_in(self, scene, on_map):
+        """Small layers for found places and lines a bit points at outside its datasets: the ends of a drawing, a move's
+        targets, a card's anchor, a focus. Research found them, so the map can show them (at most 12 places, 6 lines)."""
+        beats = [b for b in scene.get("beats") or [] if isinstance(b, dict)]
+        wanted = [t for d in scene.get("drawings") or [] if isinstance(d, dict) for t in d.get("through") or []]
+        wanted += [t for b in beats for m in b.get("moves") or [] if isinstance(m, dict)
+                   for t in [*(m.get("targets") or []), m.get("to")]]
+        wanted += [b["card"].get("anchor") for b in beats if isinstance(b.get("card"), dict)]
+        wanted += [t for b in beats for t in b.get("targets") or []] + list(scene.get("focus") or [])
+        wanted = [t for t in dict.fromkeys(wanted) if isinstance(t, str) and t and t not in on_map and not known_area(t)]
+        layers, places, lines = [], 0, 0
+        for d in self.store.items.values():
+            if not wanted:
+                break
+            if d["kind"] == "places":
+                items = [i for i in d.get("items") or [] if i["id"] in wanted][:12 - places]
+                if items:
+                    key = hashlib.sha1("|".join(sorted(i["id"] for i in items)).encode()).hexdigest()[:6]
+                    layers.append(self.places_layer({**d, "id": f"{d['id'][:50]}-{key}", "items": items}, "icons"))
+                    places += len(items)
+            elif d["kind"] == "shapes":
+                ids = [s["id"] for s in d.get("shapes") or [] if s["id"] in wanted][:6 - lines]
+                if ids:
+                    try:
+                        layers.append(self.shapes_layer(d, ids))
+                    except SceneError:
+                        continue
+                    lines += len(ids)
+            found = {x["id"] for layer in layers for x in layer.get("places") or layer.get("shapes") or []}
+            wanted = [t for t in wanted if t not in found]
+        return layers
+
+    def pen(self, drawings, sid, resolve):
+        """The bit's own drawings as illustrative layers: lines and arrows (links), areas, circles, distance rings and
+        bands along a line (zones). Each is anchored on things the map can find, never on coordinates.
+
+        Returns (layers, entries) in drawing order (lines first: a band can follow one); entries maps a drawing's own ID
+        to {layer, kind, elements, anchors}."""
+        raw = [d for d in drawings or [] if isinstance(d, dict)]
+        if len(raw) > 4:
+            self.warnings.append(f"{sid}: at most four drawings in a bit; dropped {len(raw) - 4}")
+            raw = raw[:4]
+        order = {"line": 0, "arrow": 0, "band": 2}
+        layers, entries = [], {}
+        for d in sorted(raw, key=lambda d: order.get(d.get("kind"), 1)):
+            name = str(d.get("id") or "").strip()[:60] or f"drawing-{len(entries) + 1}"
+            kind = d.get("kind") if d.get("kind") in DRAWINGS else "line"
+            label = clip(DISCLAIMER.sub("", str(d.get("label") or "").strip()), 60)
+            color = d.get("color") if d.get("color") in PEN_COLORS else "auto"
+            dash = d.get("style") if d.get("style") in LINE_STYLES else "solid"
+            km = d.get("km")
+            km = km if isinstance(km, (int, float)) and not isinstance(km, bool) and math.isfinite(km) and km > 0 else None
+            anchors, unknown = [], []
+            for t in d.get("through") or []:
+                if not isinstance(t, str):
+                    continue
+                drawn = entries.get(t) if kind == "band" else None
+                ref = drawn["elements"][0] if drawn and drawn["kind"] in ("line", "arrow") else resolve(t)
+                if ref is None:
+                    unknown.append(t)
+                elif not anchors or anchors[-1] != ref:
+                    anchors.append(ref)
+            if unknown:
+                self.warnings.append(f"{sid}: drawing '{name}' goes through what the map cannot find: {', '.join(unknown[:3])}")
+            need = {"line": 2, "arrow": 2, "area": 3}.get(kind, 1)
+            if kind in ("circle", "rings", "band") and km is None:
+                self.warnings.append(f"{sid}: drawing '{name}' left out: a {kind} needs a distance (km)")
+                continue
+            if len(anchors) < need:
+                self.warnings.append(f"{sid}: drawing '{name}' left out: a {kind} needs {need} places the map can find")
+                continue
+            key = hashlib.sha1(json.dumps([kind, anchors, km, label, dash, color]).encode()).hexdigest()[:6]
+            lid = slug(f"pen-{name}-{key}", 80)
+            title = label or {"line": "Drawn line", "arrow": "Drawn arrow", "area": "Drawn area", "circle": "Drawn circle",
+                              "rings": "Distance rings", "band": "Drawn band"}[kind]
+            base = {"id": lid, "title": title, "unit": "", "color": color, "drawn": True, "sources": [], "asOf": None}
+            if kind in ("line", "arrow"):
+                eid = slug(lid[:76] + "-1", 80)
+                labels = {"size": "medium", "placement": None, "weight": "bold", "halo": True, "leader": False,
+                          "minZoom": 0, "bilingual": False, "alongLine": True}
+                layer = {**base, "kind": "links", "dash": dash, "curved": kind == "arrow" and len(anchors) == 2,
+                         "animated": kind == "arrow", "options": {"width": 3.5, **({"labels": labels} if label else {})},
+                         "links": [{"id": eid, "from": anchors[0], "to": anchors[-1], "label": label, "detail": DRAWN_NOTE,
+                                    "value": None, "physical": False, "via": anchors[1:-1][:10], "directed": kind == "arrow"}]}
+                elements = [eid]
+            elif kind == "area":
+                eid = slug(lid[:76] + "-1", 80)
+                layer = {**base, "kind": "zones", "style": "fill", "zones": [],
+                         "polygons": [{"id": eid, "anchors": anchors[:20], "label": label or "Drawn area",
+                                       "detail": DRAWN_NOTE, "value": None}]}
+                elements = [eid]
+            else:
+                radii = [km / 3, 2 * km / 3, km] if kind == "rings" else [km]
+                centres = anchors[:6] if kind == "circle" else anchors[:1]
+
+                def written(r):
+                    """A drawn zone's label in full, with its distance (inner rings show only theirs)."""
+                    if kind == "band":
+                        return f"{label or 'Corridor'} · {km_text(r)} km either side"
+                    return f"{label} · {km_text(r)} km" if label and r == radii[-1] else f"{km_text(r)} km"
+                zones = [{"id": slug(f"{lid[:74]}-{n + 1}", 80), "anchor": c, "radiusKm": round(max(0.1, min(2000.0, r)), 2),
+                          "label": written(r), "detail": DRAWN_NOTE, "value": None}
+                         for n, (c, r) in enumerate((c, r) for c in centres for r in radii)]
+                layer = {**base, "kind": "zones", "unit": "km", "style": "rings" if kind == "rings" else "fill", "zones": zones}
+                elements = [z["id"] for z in zones]
+            layers.append(layer)
+            entries[name] = {"layer": lid, "kind": kind, "elements": elements, "anchors": anchors}
+        return layers, entries
+
     def _default_motion(self, pattern, beats, actions, action, scene, focus, layers, main, place_lookup, valid_targets):
         """A pattern that moves its data moves it from the first paragraph when no paragraph cued it: a route or
         network draws its lines, a value chain travels its stops, a change scene plays its years (it would
@@ -570,12 +746,15 @@ class LessonCompiler:
             if not spec:
                 raise SceneError(f"Scene '{scene.get('title', sid)}' keeps the previous map, but no scene comes before it: "
                                  "choose a pattern and datasets.")
-            # The same shot: the previous scene's visual (and diagram, unless this bit has its own).
+            # The same shot: the previous scene's visual (and diagram, unless this bit has its own). Its drawings stay,
+            # and this bit can draw more on the same map.
             inherited = spec.get("diagram")
+            held = [d for d in spec.get("drawings") or [] if isinstance(d, dict)]
+            own = [d for d in scene.get("drawings") or [] if isinstance(d, dict) and d.get("id") not in {h.get("id") for h in held}]
             scene = {**scene, **spec, "focus": [f for f in scene.get("focus") or [] if isinstance(f, str)] or spec["focus"],
-                     "panel": scene.get("panel")}
+                     "panel": scene.get("panel"), "drawings": held + own}
             pattern = spec["pattern"]
-        spec = {k: copy.deepcopy(scene.get(k)) for k in ("data", "focus", "palette", "basemap", "years", "number")}
+        spec = {k: copy.deepcopy(scene.get(k)) for k in ("data", "focus", "palette", "basemap", "years", "number", "drawings")}
         spec["pattern"] = pattern
         wanted = [i for i in scene.get("data") or [] if isinstance(i, str)]
         if len(wanted) > 2:
@@ -668,6 +847,12 @@ class LessonCompiler:
                            key=lambda s: -line_length(s["geometry"]))
             if lines:
                 cue_targets.setdefault("trace", [s["id"] for s in lines][:4])
+        # Found places and lines the bit points at from other datasets join it as small layers of their own.
+        held = {x["id"] for lid in layers + reveal_later for x in (self.layers[lid].get("places") or []) + (self.layers[lid].get("shapes") or [])}
+        for layer in self.pull_in(scene, held):
+            commands += self._emit("layer", layer)
+            if layer["id"] not in layers:
+                layers.append(layer["id"])
         if not layers and not kept:
             before = (self.sections[-1]["id"] if self.sections else "") if previous is None else previous
             told = scene.get("panel") or any(isinstance(b, dict) and b.get("number") for b in scene.get("beats") or [])
@@ -690,6 +875,57 @@ class LessonCompiler:
         shape_list = [s["id"] for lid in layers for s in self.layers.get(lid, {}).get("shapes", [])]
         shape_ids = set(shape_list)
         drawn = list(place_lookup)[:30] + shape_list[:30]
+
+        def resolve(ref):
+            """The map's ID for something the bit points at, or None when the map cannot find it."""
+            raw = str(ref or "").strip()
+            if raw in place_lookup or raw in shape_ids:
+                return raw
+            return canon(raw) if raw in valid_targets or known_area(raw) else None
+
+        # ---- the teacher's pen: drawings appear with the bit, or with the paragraph that shows or traces them
+        raw_beats = [b for b in scene.get("beats") or [] if isinstance(b, dict) and str(b.get("text", "")).strip()][:8]
+        pen_layers, pen = self.pen(scene.get("drawings"), sid, resolve)
+        first = {}
+        for index, beat in enumerate(raw_beats):
+            for m in beat.get("moves") or []:
+                if isinstance(m, dict) and m.get("do") in ("show", "trace"):
+                    for t in m.get("targets") or []:
+                        if isinstance(t, str) and t in pen:
+                            first.setdefault(pen[t]["layer"], index)
+        # A band along a drawn line appears with its line.
+        follows = {}
+        for entry in pen.values():
+            line = next((e for e in pen.values() if entry["kind"] == "band" and entry["anchors"][0] in e["elements"]), None)
+            if line:
+                follows.setdefault(line["layer"], []).append(entry["layer"])
+                if line["layer"] in first:
+                    first.setdefault(entry["layer"], first[line["layer"]])
+        pen_later = []
+        for layer in pen_layers:
+            commands += self._emit("layer", layer)
+            (pen_later if first.get(layer["id"], 0) > 0 else layers).append(layer["id"])
+        shape_geometry = {s["id"]: s["geometry"] for lid in layers for s in self.layers.get(lid, {}).get("shapes", [])}
+
+        def where(ref):
+            """Where something is, as lines of (longitude, latitude) points (a place is a line of one point), for
+            distances; None for areas, whose outlines only the browser has."""
+            if ref in place_lookup:
+                return [[(place_lookup[ref]["longitude"], place_lookup[ref]["latitude"])]]
+            if ref in shape_geometry:
+                g = shape_geometry[ref]
+                parts = [[tuple(c[:2]) for c in part] for part in line_parts(g)]
+                if parts:
+                    return parts
+                rings = [g["coordinates"][0]] if g.get("type") == "Polygon" else \
+                    [max((p[0] for p in g.get("coordinates") or []), key=len)] if g.get("type") == "MultiPolygon" else []
+                points = [c for ring in rings for c in ring]
+                return [[(sum(c[0] for c in points) / len(points), sum(c[1] for c in points) / len(points))]] if points else None
+            for entry in pen.values():
+                if ref in entry["elements"] and entry["kind"] in ("line", "arrow"):
+                    ends = [where(a) for a in entry["anchors"]]
+                    return [[e[0][0] for e in ends]] if all(ends) else None
+            return None
 
         # ---- companion panel (the map stays primary)
         if series:
@@ -754,7 +990,152 @@ class LessonCompiler:
             return all(t not in broad if t in place_lookup else t in shape_ids for t in ids)
 
         revealed = set()
-        raw_beats = [b for b in scene.get("beats") or [] if isinstance(b, dict) and str(b.get("text", "")).strip()][:8]
+        # A region is named once in a lesson: the bits before this one may have named some already.
+        before_id = (self.sections[-1]["id"] if self.sections else "") if previous is None else previous
+        upto = next((i + 1 for i, s in enumerate(self.sections) if s["id"] == before_id), 0)
+        named_regions = {m.get("target") for s in self.sections[:upto] for a in s["teachingActions"]
+                         if a["operation"] == "map.teach.annotate" for m in a["args"]["annotations"] if m.get("kind") == "region"}
+
+        def name_of(t):
+            """What the map calls a place, shape or area: never its ID (the bit's own layers first, then the lesson's)."""
+            found = place_lookup.get(t, {}).get("label") or next(
+                (x["label"] for lid in [*layers, *reveal_later, *self.layers] for x in
+                 (self.layers.get(lid, {}).get("places") or []) + (self.layers.get(lid, {}).get("shapes") or []) if x["id"] == t), None)
+            return (found or area_name(t))[:80]
+
+        def mark(kind, target, text="", to=""):
+            return {"kind": kind, "target": target, "to": to, "text": text[:80], "color": "auto"}
+
+        def moves_for(beat, index, trigger, ids):
+            """A paragraph's own moves, after its cue: a shot, the pen, motion, emphasis or a measured answer."""
+            out = []
+            for move in [m for m in beat.get("moves") or [] if isinstance(m, dict) and m.get("do") in MOVES][:3]:
+                do, text = move["do"], clip(str(move.get("text") or "").strip(), 60)
+                raw = [t for t in [*(move.get("targets") or []), move.get("to")] if isinstance(t, str) and t.strip()]
+                drawings = [pen[t] for t in move.get("targets") or [] if isinstance(t, str) and t in pen]
+                targets = [r for r in (resolve(t) for t in move.get("targets") or [] if isinstance(t, str) and t not in pen) if r]
+                to = resolve(move.get("to")) if isinstance(move.get("to"), str) and move["to"].strip() else ""
+                lost = [t for t in raw if t not in pen and resolve(t) is None]
+                if lost:
+                    self.warnings.append(f"{sid}: a {do} move points at what the map cannot find: {', '.join(lost[:3])}")
+                km = move.get("km") if isinstance(move.get("km"), (int, float)) and not isinstance(move.get("km"), bool) else None
+                km = km if km is not None and math.isfinite(km) and 0.1 <= km <= 2000 else None
+                cost = {"spotlight": 2, "trace": 2, "within": 2, "nearest": 2, "side_by_side": 0}.get(do, 1)
+                reserve = PARAGRAPH_RESERVE * (len(raw_beats) - index - 1) + 5
+                if len(ids) + len(out) + cost > BEAT_ACTIONS or len(actions) + cost + reserve > SCENE_ACTIONS:
+                    self.warnings.append(f"{sid}: paragraph {index + 1} has too much on the map; left out its {do} move")
+                    continue
+
+                def reveal(layer_ids):
+                    layer_ids = [*layer_ids, *[b for l in layer_ids for b in follows.get(l, [])]]
+                    hidden = [l for l in layer_ids if (l in pen_later or l in reveal_later) and l not in revealed]
+                    if hidden:
+                        out.append(action("map.teach.reveal", {"layerIds": hidden[:6]}, trigger))
+                        revealed.update(hidden)
+                if do in SHOT_MOVES:
+                    framed = list(dict.fromkeys([*targets, *[a for d in drawings for a in d["anchors"] if not a.startswith("pen-")]]))
+                    framed = framed or focus or base_camera["targets"]
+                    if do == "wide":
+                        cam = camera(framed, scale="wide", basemap=base_basemap or "keep", duration=2400)
+                    elif do == "medium":
+                        cam = camera(framed, scale="region", basemap=base_basemap or "keep", duration=2000)
+                    elif do == "close":
+                        local = close_up(framed)
+                        cam = camera(framed, scale="local" if local else "region", pitch=45 if local else 30,
+                                     bearing=-18 if local else -10, basemap=base_basemap or ("satellite" if local else "keep"),
+                                     duration=2400)
+                    else:
+                        cam = camera(framed, scale="region", pitch=58, bearing=-24, basemap="terrain", duration=2600)
+                    out.append(action("map.navigate", {"camera": cam}, trigger))
+                elif do == "show":
+                    shown = [d["layer"] for d in drawings]
+                    shown += [lid for lid in reveal_later if any(t in {x["id"] for x in self.layers[lid].get("places") or []} for t in targets)]
+                    reveal(shown)
+                elif do == "trace":
+                    lines = [e for d in drawings if d["kind"] in ("line", "arrow") for e in d["elements"]]
+                    lines += [t for t in targets if t in shape_geometry and line_parts(shape_geometry[t])]
+                    reveal([d["layer"] for d in drawings])
+                    if lines:
+                        out.append(action("map.teach.trace", {"targets": lines[:4], "durationMs": 4200}, trigger))
+                elif do == "travel":
+                    stops = [t for t in targets][:8]
+                    if len(stops) >= 2:
+                        out.append(action("map.teach.travel", {"stops": stops, "label": text or str(scene.get("title") or "")[:60],
+                                                               "durationMs": 5200}, trigger))
+                elif do == "spotlight":
+                    lit = list(dict.fromkeys([*targets, *[a for d in drawings for a in d["anchors"] if not a.startswith("pen-")]]))
+                    if lit:
+                        out.append(action("map.teach.spotlight", {"targets": lit[:12]}, trigger))
+                        out.append(action("map.teach.highlight", {"targets": lit[:40], "componentId": None}, trigger))
+                elif do in MARK_MOVES:
+                    pair = do in ("arrow", "measure", "size")
+                    if pair and not (targets and to):
+                        self.warnings.append(f"{sid}: a {do} move needs a target and a 'to' the map can find")
+                        continue
+                    if do == "size" and targets[0] in place_lookup:
+                        self.warnings.append(f"{sid}: a size move moves an outline (an area or shape), not a point")
+                        continue
+                    if do == "label":
+                        marks = [mark("label", t, text if len(targets) == 1 and text else name_of(t)) for t in targets[:5]]
+                    elif do == "region":
+                        if targets and targets[0] in named_regions:
+                            # Named again it would only caption the area; the explanation belongs in the paragraph or a card.
+                            self.warnings.append(f"{sid}: {name_of(targets[0])} was already named as a region; left out its region move")
+                            continue
+                        named_regions.update(targets[:1])
+                        marks = [mark("region", targets[0], (text or name_of(targets[0]))[:40])] if targets else []
+                    elif pair:
+                        marks = [mark(do, targets[0], text, to)]
+                    elif do == "underline":
+                        marks = [mark("underline", targets[0], text, to)] if targets else []
+                    else:
+                        marks = [mark(do, t, text if n == 0 else "") for n, t in enumerate(targets[:4])]
+                    if marks:
+                        out.append(action("map.teach.annotate", {"annotations": marks}, trigger))
+                elif do == "within":
+                    # From a place or a line: a found one, or one of this bit's drawn lines (a corridor along it).
+                    centre = targets[0] if targets else next((d["elements"][0] for d in drawings if d["kind"] in ("line", "arrow")), None)
+                    lines = where(centre) if centre else None
+                    if km is None or not lines:
+                        self.warnings.append(f"{sid}: a within move needs a place or line the map can measure from and a distance in km")
+                        continue
+                    inside = [p for p, x in place_lookup.items() if p != centre
+                              and km_to_lines((x["longitude"], x["latitude"]), lines) <= km]
+                    if not inside:
+                        # "0 places within 30 km" says nothing; the bit's places are simply elsewhere.
+                        self.warnings.append(f"{sid}: a within move found none of the bit's places within {km_text(km)} km; left out")
+                        continue
+                    label = (f"{text} · " if text else "") + f"{len(inside)} {'place' if len(inside) == 1 else 'places'} within {km_text(km)} km"
+                    key = hashlib.sha1(json.dumps([centre, km, label]).encode()).hexdigest()[:6]
+                    lid = slug(f"pen-within-{centre}"[:70] + f"-{key}", 80)
+                    zone = {"id": slug(lid[:76] + "-1", 80), "anchor": centre, "radiusKm": round(km, 2), "label": label,
+                            "detail": f"Everything this lesson maps within {km_text(km)} km: {len(inside)} places.", "value": len(inside)}
+                    commands.extend(self._emit("layer", {"id": lid, "kind": "zones", "title": label, "unit": "km", "style": "fill",
+                                                         "color": "teal", "drawn": True, "zones": [zone], "sources": [], "asOf": None}))
+                    if index == 0:
+                        layers.append(lid)
+                    else:
+                        pen_later.append(lid)
+                        reveal([lid])
+                    out.append(action("map.teach.highlight", {"targets": inside[:40], "componentId": None}, trigger))
+                elif do == "nearest":
+                    start = targets[0] if targets and (targets[0] in place_lookup or targets[0] in shape_geometry) else None
+                    lines = where(start) if start else None
+                    pool = [t for t in targets[1:] if t in place_lookup] or [p for p in place_lookup if p != start]
+                    if not lines or not pool:
+                        self.warnings.append(f"{sid}: a nearest move needs a place or line to start from and places to choose among")
+                        continue
+                    best = min(pool, key=lambda p: km_to_lines((place_lookup[p]["longitude"], place_lookup[p]["latitude"]), lines))
+                    out.append(action("map.teach.annotate", {"annotations": [
+                        mark("measure", start, text or f"Nearest: {name_of(best)}", best)]}, trigger))
+                    out.append(action("map.teach.highlight", {"targets": [start, best], "componentId": None}, trigger))
+                elif do == "side_by_side":
+                    if comparison:
+                        comparison["layout"] = "split"
+                    else:
+                        self.warnings.append(f"{sid}: side_by_side needs a compare bit (two datasets, or one in two years)")
+            return out
+
         if not raw_beats:
             raise SceneError(f"Scene '{scene.get('title', sid)}' needs narration: give 2-8 beats, each a paragraph of the explanation.")
         for index, beat in enumerate(raw_beats):
@@ -869,12 +1250,36 @@ class LessonCompiler:
                 chosen = targets or focus
                 if chosen:
                     ids.append(action("map.teach.annotate", {"annotations": [
-                        {"kind": "label", "target": t, "to": "", "text": (place_lookup.get(t, {}).get("label") or area_name(t))[:80], "color": "auto"}
-                        for t in chosen[:5]]}, trigger))
+                        {"kind": "label", "target": t, "to": "", "text": name_of(t), "color": "auto"} for t in chosen[:5]]}, trigger))
             elif cue == "compare" and comparison:
                 ids.append(action("map.teach.annotate", {"annotations": [
-                    {"kind": "label", "target": t, "to": "", "text": area_name(t)[:80], "color": "auto"} for t in (targets or focus)[:3]]}, trigger)
+                    {"kind": "label", "target": t, "to": "", "text": name_of(t), "color": "auto"} for t in (targets or focus)[:3]]}, trigger)
                     if (targets or focus) else action("map.teach.wait", {"durationMs": 600}, trigger))
+            if any(isinstance(m, dict) and m.get("do") in SHOT_MOVES for m in (beat.get("moves") or [])[:3]):
+                # The paragraph chose its own shot: the cue's camera move gives way to it.
+                moved = {a["id"] for a in actions if a["id"] in ids and a["operation"] == "map.navigate"}
+                ids = [i for i in ids if i not in moved]
+                actions[:] = [a for a in actions if a["id"] not in moved]
+            cued = set(ids)
+            ids += moves_for(beat, index, trigger, ids)
+            # What the paragraph's own moves do, its cue does not do again: the same action, a second journey (two tokens
+            # at once), or a plain name for a feature the paragraph labels itself.
+            own = [a for a in actions if a["id"] in ids and a["id"] not in cued]
+            same = {(a["operation"], json.dumps(a["args"], sort_keys=True)) for a in own}
+            journey = any(a["operation"] == "map.teach.travel" for a in own)
+            relabelled = {m["target"] for a in own if a["operation"] == "map.teach.annotate"
+                          for m in a["args"]["annotations"] if m["kind"] == "label"}
+            for a in [a for a in actions if a["id"] in cued]:
+                if a["operation"] == "map.teach.annotate":
+                    a["args"]["annotations"] = [m for m in a["args"]["annotations"]
+                                                if not (m["kind"] == "label" and m["target"] in relabelled)]
+                    gone = not a["args"]["annotations"]
+                else:
+                    gone = (a["operation"], json.dumps(a["args"], sort_keys=True)) in same or (
+                        journey and a["operation"] == "map.teach.travel")
+                if gone:
+                    ids.remove(a["id"])
+                    actions.remove(a)
             note = self._card(beat.get("card"), valid_targets, sid)
             shown = [a["args"]["value"] for a in actions if a["id"] in ids and a["operation"] == "map.teach.headline"]
             if note and note["category"] == "stat" and any(same_figure(note["figure"], v) for v in shown):
@@ -887,8 +1292,8 @@ class LessonCompiler:
             beats.append({"text": clip(beat["text"], 800), "actions": ids, "durationMs": beat_duration(beat["text"])})
         if not kept:
             self._default_motion(pattern, beats, actions, action, scene, focus, layers, main, place_lookup, valid_targets)
-        # Layers waiting for a cue that never came are shown with the first beat.
-        unrevealed = [l for l in reveal_later if l not in revealed]
+        # Layers waiting for a cue or a move that never came are shown with the first beat.
+        unrevealed = [l for l in reveal_later + pen_later if l not in revealed]
         if unrevealed:
             beats[0]["actions"].append(action("map.teach.reveal", {"layerIds": unrevealed[:12]}, "onEnter"))
         # A question pauses the lesson: at most one every three scenes.
@@ -897,6 +1302,20 @@ class LessonCompiler:
         if scene.get("check") and (since is None or since >= 2):
             cid = action("map.teach.checkpoint", {"prompt": str(scene["check"])[:300]}, "onNext")
             beats[-1]["actions"].append(cid)
+        # The budgets above keep a bit within the browser's limits; if a long bit is still over, its last paragraphs
+        # lose some emphasis (highlights, then marks) rather than the whole bit failing.
+        operation = {a["id"]: a["operation"] for a in actions}
+        for kind in ("map.teach.highlight", "map.teach.spotlight", "map.teach.annotate"):
+            for b in reversed(beats):
+                while len(b["actions"]) > 12 or sum(len(x["actions"]) for x in beats) > SCENE_ACTIONS:
+                    drop = next((i for i in reversed(b["actions"]) if operation[i] == kind), None)
+                    if drop is None:
+                        break
+                    b["actions"].remove(drop)
+        kept_ids = {i for b in beats for i in b["actions"]}
+        if len(kept_ids) < len(actions):
+            self.warnings.append(f"{sid}: too much on the map; dropped {len(actions) - len(kept_ids)} highlights or marks")
+            actions[:] = [a for a in actions if a["id"] in kept_ids]
         # Beat 0 actions run on entry; keep the action list in beat order.
         order = [a for b in beats for a in b["actions"]]
         actions.sort(key=lambda a: order.index(a["id"]) if a["id"] in order else len(order))

@@ -3297,6 +3297,9 @@ svg {
 .line.dashed {
   border-top: 2px dashed #e2bd7f;
 }
+.line.dotted {
+  border-top: 3px dotted #e2bd7f;
+}
 .legend-source {
   padding-left: 22px;
   color: #8fa898;
@@ -4262,6 +4265,27 @@ svg {
   .map-pulse::after {
     animation: none;
   }
+  .map-region-name {
+    animation: none;
+  }
+}
+/* A region's name across it in spaced capitals, as on a printed map ("HIGHVELD"). */
+.map-region-name {
+  max-width: 420px;
+  color: var(--mark, #f3ead2);
+  font-size: 17px;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.42em;
+  line-height: 1.25;
+  text-align: center;
+  text-shadow:
+    0 0 3px #0b1412,
+    0 0 10px #0b1412cc,
+    0 1px 1px #000;
+  white-space: normal;
+  pointer-events: none;
+  animation: mark-in 0.8s ease-out;
 }
 
 /* Card kinds: a big figure, a quote, a person or organisation */

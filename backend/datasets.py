@@ -477,7 +477,7 @@ def register_tool_result(name, args, result, store, country=None):
                                   "sources": result.get("sources", []), "note": result.get("note", "")[:200]}))
     elif name == "find_shapes":
         shapes = [{"id": _slug(s["query"] or s["name"])[:60] or "shape", "label": (s["query"] or s["name"])[:120],
-                   "ref": s["ref"], "kind": s["kind"]} for s in result.get("shapes", []) if s.get("ref")]
+                   "ref": s["ref"], "kind": s["kind"], "feature": s.get("feature") or ""} for s in result.get("shapes", []) if s.get("ref")]
         if shapes:
             ids.append(store.add({"id": "shapes", "kind": "shapes", "country": code, "title": "Real routes and outlines", "unit": "",
                                   "period": "", "shapes": shapes,

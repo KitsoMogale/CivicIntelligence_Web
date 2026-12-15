@@ -189,6 +189,8 @@ export const annotationSchema = z
       "pointer",
       /** A card pinned to the target while a paragraph plays: who is responsible, or a key figure. */
       "note",
+      /** An area's or a shape's name in spaced capitals across it ("HIGHVELD"). */
+      "region",
     ]),
     target: objectId,
     to: z.string().max(80),
@@ -216,7 +218,8 @@ export const sceneCameraSchema = z
       .nullable(),
     center: coord.nullable(),
     zoom: z.number().min(1).max(18).nullable(),
-    scale: z.enum(["auto", "country", "region", "local"]),
+    /** wide: the targets with their surroundings (a region around a site). */
+    scale: z.enum(["auto", "country", "region", "local", "wide"]),
     bearing: z.number().min(-180).max(180),
     pitch: z.number().min(0).max(60),
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),

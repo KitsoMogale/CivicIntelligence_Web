@@ -1173,7 +1173,8 @@
                                 "auto",
                                 "country",
                                 "region",
-                                "local"
+                                "local",
+                                "wide"
                               ]
                             },
                             "bearing": {
@@ -1377,7 +1378,8 @@
                                   "underline",
                                   "bracket",
                                   "pointer",
-                                  "note"
+                                  "note",
+                                  "region"
                                 ]
                               },
                               "target": {
@@ -1776,7 +1778,8 @@
                                           "auto",
                                           "country",
                                           "region",
-                                          "local"
+                                          "local",
+                                          "wide"
                                         ]
                                       },
                                       "bearing": {
@@ -1943,7 +1946,8 @@
                                             "underline",
                                             "bracket",
                                             "pointer",
-                                            "note"
+                                            "note",
+                                            "region"
                                           ]
                                         },
                                         "target": {
@@ -3061,7 +3065,8 @@
                         "auto",
                         "country",
                         "region",
-                        "local"
+                        "local",
+                        "wide"
                       ]
                     },
                     "bearing": {
@@ -3265,7 +3270,8 @@
                           "underline",
                           "bracket",
                           "pointer",
-                          "note"
+                          "note",
+                          "region"
                         ]
                       },
                       "target": {
@@ -4024,7 +4030,8 @@
                             "auto",
                             "country",
                             "region",
-                            "local"
+                            "local",
+                            "wide"
                           ]
                         },
                         "bearing": {
@@ -10752,7 +10759,8 @@
                             "auto",
                             "country",
                             "region",
-                            "local"
+                            "local",
+                            "wide"
                           ]
                         },
                         "bearing": {
@@ -10850,7 +10858,8 @@
                               "underline",
                               "bracket",
                               "pointer",
-                              "note"
+                              "note",
+                              "region"
                             ]
                           },
                           "target": {
@@ -11291,7 +11300,8 @@
                                           "auto",
                                           "country",
                                           "region",
-                                          "local"
+                                          "local",
+                                          "wide"
                                         ]
                                       },
                                       "bearing": {
@@ -11495,7 +11505,8 @@
                                             "underline",
                                             "bracket",
                                             "pointer",
-                                            "note"
+                                            "note",
+                                            "region"
                                           ]
                                         },
                                         "target": {
@@ -11894,7 +11905,8 @@
                                                     "auto",
                                                     "country",
                                                     "region",
-                                                    "local"
+                                                    "local",
+                                                    "wide"
                                                   ]
                                                 },
                                                 "bearing": {
@@ -12061,7 +12073,8 @@
                                                       "underline",
                                                       "bracket",
                                                       "pointer",
-                                                      "note"
+                                                      "note",
+                                                      "region"
                                                     ]
                                                   },
                                                   "target": {
@@ -13170,7 +13183,8 @@
                                 "auto",
                                 "country",
                                 "region",
-                                "local"
+                                "local",
+                                "wide"
                               ]
                             },
                             "bearing": {
@@ -13374,7 +13388,8 @@
                                   "underline",
                                   "bracket",
                                   "pointer",
-                                  "note"
+                                  "note",
+                                  "region"
                                 ]
                               },
                               "target": {

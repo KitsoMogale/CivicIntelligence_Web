@@ -388,6 +388,26 @@ function Key({ layer }: { layer: MapLayer }) {
       );
     }
     case "links":
+      if (layer.drawn)
+        return (
+          <span className="legend-categories">
+            <span className="legend-row">
+              <i
+                className={
+                  "line" +
+                  (layer.dash === "dashed"
+                    ? " dashed"
+                    : layer.dash === "dotted"
+                      ? " dotted"
+                      : " solid")
+                }
+                style={{ borderTopColor: namedColor(layer.color, "#e9b872") }}
+              />{" "}
+              {layer.links.some((l) => l.directed) ? "Arrow" : "Line"} drawn to
+              explain, not a mapped route
+            </span>
+          </span>
+        );
       return (
         <span className="legend-categories">
           {layer.links.some((l) => l.physical) && (
@@ -417,9 +437,13 @@ function Key({ layer }: { layer: MapLayer }) {
             className={"swatch zone" + (layer.style === "rings" ? " ring" : "")}
             style={{ borderColor: namedColor(layer.color, "#5fd1c4") }}
           />{" "}
-          {layer.style === "rings"
-            ? "Distance from the centre"
-            : "Area within the stated distance"}
+          {layer.drawn
+            ? (layer.polygons?.length
+                ? "Area drawn to explain"
+                : "Distance drawn to explain") + ", not a surveyed boundary"
+            : layer.style === "rings"
+              ? "Distance from the centre"
+              : "Area within the stated distance"}
         </span>
       );
     case "notes":

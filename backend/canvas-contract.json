@@ -1209,7 +1209,8 @@
                                         "auto",
                                         "country",
                                         "region",
-                                        "local"
+                                        "local",
+                                        "wide"
                                       ]
                                     },
                                     "bearing": {
@@ -1413,7 +1414,8 @@
                                           "underline",
                                           "bracket",
                                           "pointer",
-                                          "note"
+                                          "note",
+                                          "region"
                                         ]
                                       },
                                       "target": {
@@ -1816,7 +1818,8 @@
                                                   "auto",
                                                   "country",
                                                   "region",
-                                                  "local"
+                                                  "local",
+                                                  "wide"
                                                 ]
                                               },
                                               "bearing": {
@@ -1983,7 +1986,8 @@
                                                     "underline",
                                                     "bracket",
                                                     "pointer",
-                                                    "note"
+                                                    "note",
+                                                    "region"
                                                   ]
                                                 },
                                                 "target": {
@@ -3105,7 +3109,8 @@
                                 "auto",
                                 "country",
                                 "region",
-                                "local"
+                                "local",
+                                "wide"
                               ]
                             },
                             "bearing": {
@@ -3309,7 +3314,8 @@
                                   "underline",
                                   "bracket",
                                   "pointer",
-                                  "note"
+                                  "note",
+                                  "region"
                                 ]
                               },
                               "target": {
@@ -4012,7 +4018,8 @@
                   "auto",
                   "country",
                   "region",
-                  "local"
+                  "local",
+                  "wide"
                 ]
               },
               "basemap": {
@@ -6324,6 +6331,16 @@
                     "default": false,
                     "type": "boolean"
                   },
+                  "drawn": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "links": {
                     "maxItems": 120,
                     "type": "array",
@@ -6873,6 +6890,16 @@
                       "pink",
                       "brown",
                       "grey"
+                    ]
+                  },
+                  "drawn": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "polygons": {
@@ -10190,7 +10217,8 @@
                           "underline",
                           "bracket",
                           "pointer",
-                          "note"
+                          "note",
+                          "region"
                         ]
                       },
                       "target": {
@@ -10306,7 +10334,8 @@
                     "auto",
                     "country",
                     "region",
-                    "local"
+                    "local",
+                    "wide"
                   ]
                 },
                 "view": {
@@ -10751,7 +10780,8 @@
                           "underline",
                           "bracket",
                           "pointer",
-                          "note"
+                          "note",
+                          "region"
                         ]
                       },
                       "target": {
@@ -10867,7 +10897,8 @@
                     "auto",
                     "country",
                     "region",
-                    "local"
+                    "local",
+                    "wide"
                   ]
                 },
                 "view": {
@@ -12465,7 +12496,8 @@
                                     "auto",
                                     "country",
                                     "region",
-                                    "local"
+                                    "local",
+                                    "wide"
                                   ]
                                 },
                                 "bearing": {
@@ -12669,7 +12701,8 @@
                                       "underline",
                                       "bracket",
                                       "pointer",
-                                      "note"
+                                      "note",
+                                      "region"
                                     ]
                                   },
                                   "target": {
@@ -13072,7 +13105,8 @@
                                               "auto",
                                               "country",
                                               "region",
-                                              "local"
+                                              "local",
+                                              "wide"
                                             ]
                                           },
                                           "bearing": {
@@ -13239,7 +13273,8 @@
                                                 "underline",
                                                 "bracket",
                                                 "pointer",
-                                                "note"
+                                                "note",
+                                                "region"
                                               ]
                                             },
                                             "target": {
@@ -14361,7 +14396,8 @@
                             "auto",
                             "country",
                             "region",
-                            "local"
+                            "local",
+                            "wide"
                           ]
                         },
                         "bearing": {
@@ -14565,7 +14601,8 @@
                               "underline",
                               "bracket",
                               "pointer",
-                              "note"
+                              "note",
+                              "region"
                             ]
                           },
                           "target": {
@@ -17251,6 +17288,16 @@
                   "default": false,
                   "type": "boolean"
                 },
+                "drawn": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "links": {
                   "maxItems": 120,
                   "type": "array",
@@ -17800,6 +17847,16 @@
                     "pink",
                     "brown",
                     "grey"
+                  ]
+                },
+                "drawn": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "polygons": {
@@ -21061,7 +21118,8 @@
                           "underline",
                           "bracket",
                           "pointer",
-                          "note"
+                          "note",
+                          "region"
                         ]
                       },
                       "target": {
@@ -21177,7 +21235,8 @@
                     "auto",
                     "country",
                     "region",
-                    "local"
+                    "local",
+                    "wide"
                   ]
                 },
                 "view": {
@@ -21583,7 +21642,8 @@
                   "auto",
                   "country",
                   "region",
-                  "local"
+                  "local",
+                  "wide"
                 ]
               },
               "basemap": {

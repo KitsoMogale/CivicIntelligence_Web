@@ -13,11 +13,45 @@ import type { TeachingDocument } from "@/lib/teaching";
 const TRACE = "lesson-effect-trace",
   TRAVEL = "lesson-effect-travel";
 
-/** Where a map ID is: a place, a shape's middle, a link's end, or an area's centre. */
-async function locate(doc: TeachingDocument, ids: string[]) {
-  const found = new Map<string, { at: [number, number]; line?: Position[][] }>();
+/** A gentle arc from a to b, as the map draws curved links. */
+function arc(a: Position, b: Position, bend = 0.18): Position[] {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const c = [a[0] + dx / 2 - dy * bend, a[1] + dy / 2 + dx * bend];
+  return Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    return [
+      (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c[0] + t ** 2 * b[0],
+      (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c[1] + t ** 2 * b[1],
+    ];
+  });
+}
+
+type Located = Map<string, { at: [number, number]; line?: Position[][] }>;
+
+/** Where a map ID is: a place, a shape's middle, a link's path, or an area's centre. */
+async function locate(doc: TeachingDocument, ids: string[]): Promise<Located> {
+  // A link (a drawn line or arrow, or a flow) is traced along its path: its ends and stops, located first.
+  const links = new Map<string, { path: string[]; curved: boolean }>();
+  for (const layer of doc.layers)
+    if (layer.kind === "links")
+      for (const k of layer.links)
+        if (ids.includes(k.id) && !links.has(k.id))
+          links.set(k.id, { path: [k.from, ...k.via, k.to], curved: layer.curved });
+  const ends = [...new Set([...links.values()].flatMap((l) => l.path))];
+  const found: Located = ends.length
+    ? await locate(doc, ends.filter((id) => !links.has(id)))
+    : new Map();
+  for (const [id, { path, curved }] of links) {
+    const points = path.map((p) => found.get(p)?.at);
+    if (points.some((p) => !p)) continue;
+    const line = points as Position[];
+    found.set(id, {
+      at: line[Math.floor(line.length / 2)] as [number, number],
+      line: [curved && line.length === 2 ? arc(line[0], line[1]) : line],
+    });
+  }
   const areas: string[] = [];
-  for (const id of ids) {
+  for (const id of ids.filter((x) => !links.has(x))) {
     let hit = false;
     for (const layer of doc.layers) {
       if (layer.kind === "places") {

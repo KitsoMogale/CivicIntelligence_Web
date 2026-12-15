@@ -234,6 +234,16 @@ function curve(
   }
   return points;
 }
+/** Lower raised terrain before the base map changes. MapLibre refuses to change
+ * terrain while a style loads, and terrain drawn over a loading style fails
+ * (no projection yet), which can stop the map drawing at all. */
+function layFlat(m: maplibregl.Map) {
+  try {
+    if (m.getTerrain()) m.setTerrain(null);
+  } catch {
+    // A base map is still loading; MapLibre lays the map flat when the next one loads.
+  }
+}
 type Ring = { el: HTMLElement; bounds: Bounds | null };
 /** Lift callout cards that would cover each other, so every card stays readable. */
 function declutter(markers: maplibregl.Marker[]) {
@@ -1055,6 +1065,7 @@ export default function LearnMap() {
       keylessRef.current = true;
       const next = lessonStyle(baseRef.current, true);
       font.current = next.font;
+      layFlat(m);
       // A full reload (not a diff) so lesson layers are re-added on "style.load".
       m.setStyle(next.style, { diff: false });
     };
@@ -1181,6 +1192,7 @@ export default function LearnMap() {
     setBase(next);
     const style = lessonStyle(next, keyless || undefined);
     font.current = style.font;
+    layFlat(map);
     // A full reload (not a diff) so lesson layers are re-added on "style.load".
     map.setStyle(style.style, { diff: false });
   };
@@ -1195,8 +1207,13 @@ export default function LearnMap() {
     useTeaching.getState().setFrame(null);
   }, [doc.tour.current, step?.id]);
 
-  // 3D steps raise the terrain; other steps lay the map flat again.
-  const stepView = doc.mapView ? "flat" : (step?.view ?? "flat");
+  // 3D steps raise the terrain, as does a camera tilted over the terrain base
+  // map (a relief shot); other views lay the map flat again.
+  const stepView = doc.mapView
+    ? base === "terrain" && doc.mapView.pitch >= 30
+      ? "3d"
+      : "flat"
+    : (step?.view ?? "flat");
   const buildings = doc.mapView?.buildings ?? step?.buildings ?? false;
   useEffect(() => {
     if (!map || !styleVersion) return;
@@ -1856,6 +1873,9 @@ export default function LearnMap() {
             chosen = isSelected(l.id, z.id);
           const color = chosen ? "#ffffff" : lit ? "#fff3c4" : base;
           const km = shortNumber(z.radiusKm) + " km";
+          // A drawing's labels are written in full, distances included.
+          const written = (suffix: string) =>
+            l.drawn ? z.label : z.label + " · " + km + suffix;
           const route = linkPaths.get(z.anchor) ?? shapeLines.get(z.anchor);
           if (route) {
             const mid = route[Math.floor(route.length / 2)];
@@ -1867,16 +1887,10 @@ export default function LearnMap() {
                 id: z.id,
                 color,
                 w0: groundWidth(2 * z.radiusKm, mid[1]),
-                tip: z.label + " · " + km + " either side",
+                tip: written(" either side"),
               },
             });
-            label(
-              mid,
-              z.label + " · " + km + " either side",
-              15,
-              "area",
-              lit || chosen,
-            );
+            label(mid, written(" either side"), 15, "area", lit || chosen);
             continue;
           }
           const at = anchor.get(z.anchor);
@@ -1891,7 +1905,7 @@ export default function LearnMap() {
             properties: {
               layer: l.id,
               id: z.id,
-              tip: z.label + " · " + km,
+              tip: written(""),
               color,
               line: color,
               dash: rings ? "solid" : "dashed",
@@ -1902,9 +1916,11 @@ export default function LearnMap() {
           // Rings are labelled on their edge, so several bands stay readable.
           label(
             rings ? [at[0], Math.min(85, at[1] + z.radiusKm / 110.574)] : at,
-            rings
-              ? (z.label ? z.label + " · " : "") + km
-              : z.label + " · " + km,
+            l.drawn
+              ? z.label
+              : rings
+                ? (z.label ? z.label + " · " : "") + km
+                : z.label + " · " + km,
             15,
             "area",
             lit || chosen,
@@ -1918,6 +1934,21 @@ export default function LearnMap() {
             if (points.some((p) => !p)) continue;
             const ring = illustrativeHull(points as [number, number][]);
             if (!ring.length) continue;
+            // A drawn area carries its name; other envelopes name themselves on hover.
+            if (l.drawn) {
+              const b = geometryBounds({
+                type: "Polygon",
+                coordinates: [ring],
+              });
+              if (b)
+                label(
+                  [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+                  p.label,
+                  15,
+                  "area",
+                  emphasis.has(p.id),
+                );
+            }
             zones.push({
               type: "Feature",
               geometry: { type: "Polygon", coordinates: [ring] },
@@ -1957,8 +1988,9 @@ export default function LearnMap() {
               ? "#fff3c4"
               : namedColor(l.color, k.physical ? "#8ecae6" : "#e9b872");
           const width =
-            (k.value !== null && max ? 1.6 + 5 * (k.value / max) : 2.2) +
-            (chosen ? 1.5 : 0);
+            (k.value !== null && max
+              ? 1.6 + 5 * (k.value / max)
+              : (l.options?.width ?? 2.2)) + (chosen ? 1.5 : 0);
           const flowing = l.animated && !reduced;
           animated ||= flowing;
           links.push({
@@ -2491,6 +2523,38 @@ export default function LearnMap() {
             .addTo(map),
         );
         if (m.kind === "circle") rings.current.push({ el, bounds: b });
+        beats[i]?.elements.push(el);
+      });
+      // A region's name across it in spaced capitals, as on a printed map.
+      (step?.marks ?? []).forEach((m, i) => {
+        if (m.kind !== "region") return;
+        const g =
+          shapeGeometry.get(m.target) ??
+          shapes.get(m.target)?.geometry ??
+          geometry.current.get(m.target)?.geometry;
+        const b = g ? geometryBounds(g) : null;
+        const at: [number, number] | undefined = b
+          ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+          : anchor.get(m.target);
+        if (!at) return;
+        const name = m.text || areaName(m.target);
+        const el = document.createElement("div");
+        el.className = "map-region-name";
+        if (m.color !== "auto")
+          el.style.setProperty("--mark", namedColor(m.color, "#f3ead2"));
+        el.textContent = name.toUpperCase();
+        el.setAttribute("role", "note");
+        el.setAttribute("aria-label", "Region: " + name);
+        // Just below the centre: clear of the area's own name and value there, and of a card, which hangs above its point.
+        markers.current.push(
+          new maplibregl.Marker({
+            element: el,
+            anchor: "top",
+            offset: [0, 22],
+          })
+            .setLngLat(at)
+            .addTo(map),
+        );
         beats[i]?.elements.push(el);
       });
       // A paragraph's card: who is responsible, or a key figure, pinned to what it is about.

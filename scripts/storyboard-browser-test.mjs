@@ -1,6 +1,8 @@
-// Browser check of storyboard lessons: narrated parts, watch mode and map effects
-// (headline numbers, time-lapse, a travelling token), with a compiled lesson that
-// arrives in streamed parts (scripts/fixtures/storyboard-lesson.ndjson). No AI calls.
+// Browser check of storyboard lessons: narrated parts, watch mode, map effects
+// (headline numbers, time-lapse, a travelling token) and the teacher's pen (a
+// region's name, a drawn arrow, distance rings, what lies within reach), with a
+// compiled lesson that arrives in streamed parts
+// (scripts/fixtures/storyboard-lesson.ndjson). No AI calls.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -46,7 +48,7 @@ try {
     await tour.getByRole("heading", { name: title }).waitFor();
   };
   await tour.getByRole("heading", { name: "Where output is produced" }).waitFor();
-  assert.match(await tour.locator(".tour-count").innerText(), /\b1 of 3$/i);
+  assert.match(await tour.locator(".tour-count").innerText(), /\b1 of 4$/i);
   // Like subtitles: only the paragraphs reached so far are shown.
   assert.equal(await tour.locator(".tour-beats li").count(), 1);
   await tour.getByText("Part 1 of 3").waitFor();
@@ -94,8 +96,36 @@ try {
 
   await nextScene("From the highlands to the port");
   await page.locator(".map-traveller").waitFor();
-  assert.match(await page.locator(".map-traveller span").innerText(), /Nakuru/);
+  // The token carries the bit's title as it travels.
+  assert.equal(await page.locator(".map-traveller span").innerText(), "From the highlands to the port");
   check("a 'travel' part sends a token through the stops in order");
+
+  // The teacher's pen: drawings anchored on the lesson's places, shown as drawn, not as mapped routes.
+  await nextScene("Drawn on the map");
+  const region = page.locator(".map-region-name");
+  await region.waitFor();
+  assert.equal(await region.innerText(), "RIFT VALLEY");
+  if ((await legend.locator("ul").count()) === 0)
+    await legend.getByRole("button", { name: /On this map/ }).click();
+  await legend.getByText("Distance drawn to explain, not a surveyed boundary").waitFor();
+  const arrowRow = legend.locator("li", { hasText: "Goods by rail to the port" });
+  assert.match(await arrowRow.getAttribute("class"), /later/);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/storyboard-region.png" });
+  check("a part names a region across the map, with drawn rings marked as drawn");
+
+  await tour.getByRole("button", { name: "Next part" }).click();
+  await tour.getByText("Part 2 of 3").waitFor();
+  await arrowRow.getByText("Arrow drawn to explain, not a mapped route").waitFor();
+  await page.locator(".map-region-name").waitFor({ state: "detached", timeout: 5000 });
+  check("the next part draws the arrow it traces, and the previous part's name goes");
+
+  await tour.getByRole("button", { name: "Next part" }).click();
+  await tour.getByText("Part 3 of 3").waitFor();
+  await legend.getByText("8 places within 150 km").waitFor();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/storyboard-pen.png" });
+  check("a part lights up and counts what lies within reach of a place");
 
   for (let i = 0; i < 12 && !(await tour.getByRole("heading", { name: "Where output is produced" }).isVisible()); i++) {
     await tour.getByRole("button", { name: "Back" }).click();

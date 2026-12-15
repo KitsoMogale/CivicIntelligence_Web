@@ -456,7 +456,12 @@ export function validateSceneReferences(doc: TeachingDocument) {
             ? l.areas.map((a) => a.id)
             : l.kind === "grid"
               ? [l.id]
-              : [],
+              : // Lines and zones, drawn or from data, can be traced and pointed at.
+                l.kind === "links"
+                ? l.links.map((k) => k.id)
+                : l.kind === "zones"
+                  ? [...l.zones, ...(l.polygons ?? [])].map((z) => z.id)
+                  : [],
     ),
   ]);
   const target = (id: string) =>

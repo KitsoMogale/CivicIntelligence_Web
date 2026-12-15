@@ -55,10 +55,18 @@ export function lessonCameraPadding(
  * goes close to a mapped site, but not to rooftop level. */
 export function lessonCameraBounds(
   input: Bounds,
-  scale: "auto" | "country" | "region" | "local",
+  scale: "auto" | "country" | "region" | "local" | "wide",
 ) {
   const bounds: Bounds = [...input];
-  const minSpan = scale === "local" ? 0.01 : scale === "region" ? 0.25 : 0.02;
+  // A wide shot shows a site in its region: at least about 300 km across.
+  const minSpan =
+    scale === "local"
+      ? 0.01
+      : scale === "region"
+        ? 0.25
+        : scale === "wide"
+          ? 3
+          : 0.02;
   const maxZoom =
     scale === "local"
       ? 15.5
@@ -66,7 +74,9 @@ export function lessonCameraBounds(
         ? 11.5
         : scale === "country"
           ? 11
-          : 14;
+          : scale === "wide"
+            ? 8
+            : 14;
   for (const [lo, hi] of [
     [0, 2],
     [1, 3],

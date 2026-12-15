@@ -330,6 +330,8 @@ export const linksLayerSchema = z
     curved: z.boolean().default(false),
     /** Animate the direction of flow. */
     animated: z.boolean().default(false),
+    /** The teacher's own drawing, to explain an idea: never a mapped route. */
+    drawn: z.boolean().nullish(),
     links: z
       .array(
         z
@@ -365,6 +367,8 @@ export const zonesLayerSchema = z
     /** fill: shaded circles. rings: outlines only, for distance bands (several zones on one anchor). */
     style: z.enum(["fill", "rings"]).default("fill"),
     color,
+    /** The teacher's own drawing (its labels are written in full): never a surveyed boundary. */
+    drawn: z.boolean().nullish(),
     /** Illustrative polygons from verified anchors, never claimed as surveyed boundaries. */
     polygons: z
       .array(
@@ -765,6 +769,8 @@ export const tourStepSchema = z
               "pointer",
               /** A card pinned to the target while a paragraph plays. */
               "note",
+              /** An area's or a shape's name in spaced capitals across it. */
+              "region",
             ]),
             target: z.string().max(80),
             /** Where an arrow, a measure line or a size outline goes; "" otherwise. */
@@ -787,7 +793,7 @@ export const tourStepSchema = z
     /** Base map for this step; "keep" leaves the learner's choice. plain: a quiet background for data. */
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),
     /** How close the camera goes: whole country, a region, or local streets. */
-    scale: z.enum(["auto", "country", "region", "local"]),
+    scale: z.enum(["auto", "country", "region", "local", "wide"]),
     /** flat, tilted for depth, or 3d with terrain relief. */
     view: z.enum(["flat", "tilted", "3d"]).default("flat"),
     buildings: z.boolean().nullish(),
@@ -857,7 +863,7 @@ export const mapViewSchema = z
       .tuple([z.number().min(-180).max(180), z.number().min(-85).max(85)])
       .nullish(),
     targets: z.array(z.string().max(80)).max(40),
-    scale: z.enum(["auto", "country", "region", "local"]),
+    scale: z.enum(["auto", "country", "region", "local", "wide"]),
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),
     /** null keeps the tour's layers; [] hides lesson layers. */
     layers: z.array(id).max(24).nullable(),

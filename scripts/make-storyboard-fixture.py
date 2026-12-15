@@ -20,10 +20,16 @@ EMPTY = {"layers": [], "components": [], "tour": {"steps": [], "current": -1}, "
          "selection": {"source": None, "element": None}, "focus": {"ids": [], "version": 0}, "mapView": None}
 
 
-def scene(ident, title, pattern, data, beats, focus=()):
+def scene(ident, title, pattern, data, beats, focus=(), drawings=()):
+    """beats: (text, cue, targets) or (text, cue, targets, moves)."""
     return {"id": ident, "title": title, "chapter": "", "pattern": pattern, "claim": title, "data": data, "focus": list(focus),
-            "beats": [{"text": t, "cue": c, "targets": list(g)} for t, c, g in beats], "detail": "", "sources": [], "check": "",
-            "palette": "auto", "basemap": "auto", "years": [], "number": None}
+            "beats": [{"text": b[0], "cue": b[1], "targets": list(b[2]), "moves": list(b[3]) if len(b) > 3 else []} for b in beats],
+            "drawings": list(drawings), "detail": "", "sources": [], "check": "", "palette": "auto", "basemap": "auto", "years": [],
+            "number": None}
+
+
+def move(do, targets=(), to="", text="", km=None):
+    return {"do": do, "targets": list(targets), "to": to, "text": text, "km": km}
 
 
 SCENES = [
@@ -36,6 +42,20 @@ SCENES = [
     scene("from-farm-to-port", "From the highlands to the port", "value_chain", ["ke-cities"], [
         ("Goods travel from Nakuru through Nairobi to the port of Mombasa.", "travel", ["nakuru", "nairobi", "mombasa"])],
           ["nakuru", "nairobi", "mombasa"]),
+    # The teacher's pen: a region's name, a drawn arrow that traces itself, distance rings, a measured line, and
+    # what lies within reach.
+    scene("drawn-on-the-map", "Drawn on the map", "places", ["ke-cities"], [
+        ("The Rift Valley runs through the west of the country.", "overview", [],
+         [move("wide", ["nairobi"]), move("region", ["ke-nakuru"], text="Rift Valley")]),
+        ("Goods go by rail from Nakuru through Nairobi to the port.", "pause", [],
+         [move("trace", ["to-the-port"]), move("measure", ["nairobi"], "mombasa", "Nairobi to the port")]),
+        ("Several large towns lie within 150 km of Nairobi.", "pause", [],
+         [move("within", ["nairobi"], km=150), move("nearest", ["mombasa"])])],
+          ["nakuru", "nairobi", "mombasa"], drawings=[
+              {"id": "to-the-port", "kind": "arrow", "through": ["nakuru", "nairobi", "mombasa"], "km": None,
+               "label": "Goods by rail to the port", "style": "solid", "color": "orange"},
+              {"id": "around-nairobi", "kind": "rings", "through": ["nairobi"], "km": 150, "label": "From Nairobi",
+               "style": "solid", "color": "auto"}]),
 ]
 
 
