@@ -9,7 +9,7 @@ datasets too. The AI sees compact summaries with IDs; the scene compiler binds
 those IDs and attaches the full values, sources and dates.
 
 A dataset is a dict:
-  id, kind ("regions" | "countries" | "places" | "flows" | "series" | "shapes"),
+  id, kind ("regions" | "countries" | "places" | "flows" | "series" | "shapes" | "features"),
   title, unit, period, country, classification ("observed" | "estimated" | "computed"),
   values {area id: number}                      regions, countries
   frames {label: {area id: number}}             regions, countries (other periods)
@@ -17,6 +17,8 @@ A dataset is a dict:
   flows [{from, to, value, label}]              flows (from/to are area ids or ISO codes)
   points [{label, value}]                       series
   shapes [{id, label, ref, kind}]               shapes (geometry stays in the shape store)
+  items and shapes [... feature, status, look]  features: real things of a few kinds from OpenStreetMap (find_features),
+                                                drawn as icons, lines and outlines in the look of their kind and status
   sources [{title, url, date}], note
 """
 import re
@@ -157,6 +159,19 @@ def summarize(d):
         entry["shapes"] = [[x["id"], x["label"], x["kind"]] for x in shapes[:12]]
         if len(shapes) > 12:
             entry["count"] = len(shapes)
+    elif d["kind"] == "features":
+        # Some of every kind, the best first: [ID, label (with its status), kind, drawn as point, line or area].
+        by_kind = {}
+        for f in [*d.get("items", []), *d.get("shapes", [])]:
+            by_kind.setdefault(f.get("feature") or "Feature", []).append(f)
+        entry["count"] = sum(len(v) for v in by_kind.values())
+        entry["byKind"] = {k: len(v) for k, v in by_kind.items()}
+        queues, listed = [list(v) for v in by_kind.values()], []
+        while len(listed) < 30 and any(queues):
+            for q in queues:
+                if q and len(listed) < 30:
+                    listed.append(q.pop(0))
+        entry["features"] = [[f["id"], f["label"], f.get("feature") or "", f.get("kind") or "point"] for f in listed]
     entry["suits"] = suits(d)
     if d.get("note"):
         entry["note"] = d["note"][:220]
@@ -178,6 +193,9 @@ def suits(d):
         if d.get("frames"):
             return ["change", "compare"]
         return ["distribution", "concentration", "number", "zoom_in"] if d.get("additive") else ["distribution", "contrast", "zoom_in"]
+    if d["kind"] == "features":
+        lines = any(s.get("kind") == "line" for s in d.get("shapes") or [])
+        return ["places", "zoom_in"] + (["route"] if lines else []) + (["network"] if lines and d.get("items") else [])
     return {"countries": ["establishing", "compare"], "places": ["places", "zoom_in", "value_chain"],
             "flows": ["flows"], "shapes": ["route"],
             "series": ["chart beside a map scene: pair it with a map dataset"]}.get(d["kind"], [])
@@ -502,6 +520,17 @@ def register_tool_result(name, args, result, store, country=None):
                                   "infrastructure": True,
                                   "shapes": [{"id": _slug(s["id"])[:60] or "line", "label": s["label"][:120], "ref": s["ref"],
                                               "kind": "line", "detail": s.get("detail", "")[:200], "asset": s.get("asset")} for s in shapes]}))
+    elif name == "find_features":
+        stored = result.get("_store") or {}
+        items = stored.get("items") or []
+        shapes = [{k: s[k] for k in ("id", "label", "ref", "kind", "feature", "status", "detail", "asset", "look") if k in s}
+                  for s in stored.get("shapes") or [] if s.get("ref")]
+        if items or shapes:
+            ids.append(store.add({"id": stored.get("id") or "osm-features", "kind": "features", "country": code,
+                                  "title": stored.get("title") or "Mapped features", "unit": "", "period": stored.get("period") or "",
+                                  "sources": stored.get("sources") or [], "note": stored.get("note") or "",
+                                  "pointsTitle": stored.get("pointsTitle") or "", "shapesTitle": stored.get("shapesTitle") or "",
+                                  "items": items, "shapes": shapes}))
     elif name == "get_world_bank_data":
         ids += register_world_bank(result, store, code or "")
     elif name == "get_region_stats" and code:

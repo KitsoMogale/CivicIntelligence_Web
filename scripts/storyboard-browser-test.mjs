@@ -1,6 +1,7 @@
 // Browser check of storyboard lessons: narrated parts, watch mode, map effects
-// (headline numbers, time-lapse, a travelling token) and the teacher's pen (a
-// region's name, a drawn arrow, distance rings, what lies within reach), with a
+// (headline numbers, time-lapse, a travelling token), the teacher's pen (a
+// region's name, a drawn arrow, distance rings, what lies within reach) and
+// real features found by kind (railways in the look of their status), with a
 // compiled lesson that arrives in streamed parts
 // (scripts/fixtures/storyboard-lesson.ndjson). No AI calls.
 import assert from "node:assert/strict";
@@ -48,7 +49,7 @@ try {
     await tour.getByRole("heading", { name: title }).waitFor();
   };
   await tour.getByRole("heading", { name: "Where output is produced" }).waitFor();
-  assert.match(await tour.locator(".tour-count").innerText(), /\b1 of 4$/i);
+  assert.match(await tour.locator(".tour-count").innerText(), /\b1 of 5$/i);
   // Like subtitles: only the paragraphs reached so far are shown.
   assert.equal(await tour.locator(".tour-beats li").count(), 1);
   await tour.getByText("Part 1 of 3").waitFor();
@@ -127,7 +128,19 @@ try {
   await page.screenshot({ path: "test-results/storyboard-pen.png" });
   check("a part lights up and counts what lies within reach of a place");
 
-  for (let i = 0; i < 12 && !(await tour.getByRole("heading", { name: "Where output is produced" }).isVisible()); i++) {
+  // Real things found by kind: railways drawn in the look of their status, with stations.
+  await nextScene("Kenya's railways");
+  if ((await legend.locator("ul").count()) === 0)
+    await legend.getByRole("button", { name: /On this map/ }).click();
+  await legend.getByText("Railway (planned)", { exact: true }).waitFor();
+  await legend.getByText("Railway (disused)", { exact: true }).waitFor();
+  assert.ok((await legend.locator(".line.ticks").count()) >= 3, "railways are keyed with their sleepers");
+  await legend.getByText("As mapped in OpenStreetMap, which may be incomplete.").waitFor();
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: "test-results/storyboard-features.png" });
+  check("found railways are drawn in the look of their kind and status, with a key for each");
+
+  for (let i = 0; i < 20 && !(await tour.getByRole("heading", { name: "Where output is produced" }).isVisible()); i++) {
     await tour.getByRole("button", { name: "Back" }).click();
     await page.waitForTimeout(300);
   }

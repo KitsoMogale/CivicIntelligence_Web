@@ -5563,6 +5563,7 @@
                             "rail",
                             "road",
                             "power",
+                            "substation",
                             "coal",
                             "gas",
                             "hydro",
@@ -5571,6 +5572,10 @@
                             "wind",
                             "dam",
                             "water",
+                            "treatment",
+                            "wastewater",
+                            "pump",
+                            "storage",
                             "mine",
                             "oil-gas",
                             "refinery",
@@ -5589,6 +5594,7 @@
                             "stadium",
                             "tourism",
                             "nature",
+                            "peak",
                             "protest",
                             "election",
                             "disaster",
@@ -5812,6 +5818,22 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "existing",
+                                "construction",
+                                "planned",
+                                "disused"
+                              ]
                             },
                             {
                               "type": "null"
@@ -8408,6 +8430,80 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "look": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "existing",
+                                    "construction",
+                                    "planned",
+                                    "disused"
+                                  ]
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "enum": [
+                                    "auto",
+                                    "good",
+                                    "bad",
+                                    "neutral",
+                                    "warning",
+                                    "planned",
+                                    "historic",
+                                    "red",
+                                    "orange",
+                                    "amber",
+                                    "yellow",
+                                    "green",
+                                    "teal",
+                                    "blue",
+                                    "indigo",
+                                    "purple",
+                                    "pink",
+                                    "brown",
+                                    "grey"
+                                  ]
+                                },
+                                "width": {
+                                  "type": "number",
+                                  "minimum": 0.5,
+                                  "maximum": 8
+                                },
+                                "dash": {
+                                  "type": "string",
+                                  "enum": [
+                                    "solid",
+                                    "dashed",
+                                    "dotted"
+                                  ]
+                                },
+                                "ticks": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "status",
+                                "color",
+                                "width",
+                                "dash",
+                                "ticks"
+                              ],
+                              "additionalProperties": false
                             },
                             {
                               "type": "null"
@@ -16520,6 +16616,7 @@
                           "rail",
                           "road",
                           "power",
+                          "substation",
                           "coal",
                           "gas",
                           "hydro",
@@ -16528,6 +16625,10 @@
                           "wind",
                           "dam",
                           "water",
+                          "treatment",
+                          "wastewater",
+                          "pump",
+                          "storage",
                           "mine",
                           "oil-gas",
                           "refinery",
@@ -16546,6 +16647,7 @@
                           "stadium",
                           "tourism",
                           "nature",
+                          "peak",
                           "protest",
                           "election",
                           "disaster",
@@ -16769,6 +16871,22 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "existing",
+                              "construction",
+                              "planned",
+                              "disused"
+                            ]
                           },
                           {
                             "type": "null"
@@ -19365,6 +19483,80 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "look": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "existing",
+                                  "construction",
+                                  "planned",
+                                  "disused"
+                                ]
+                              },
+                              "color": {
+                                "type": "string",
+                                "enum": [
+                                  "auto",
+                                  "good",
+                                  "bad",
+                                  "neutral",
+                                  "warning",
+                                  "planned",
+                                  "historic",
+                                  "red",
+                                  "orange",
+                                  "amber",
+                                  "yellow",
+                                  "green",
+                                  "teal",
+                                  "blue",
+                                  "indigo",
+                                  "purple",
+                                  "pink",
+                                  "brown",
+                                  "grey"
+                                ]
+                              },
+                              "width": {
+                                "type": "number",
+                                "minimum": 0.5,
+                                "maximum": 8
+                              },
+                              "dash": {
+                                "type": "string",
+                                "enum": [
+                                  "solid",
+                                  "dashed",
+                                  "dotted"
+                                ]
+                              },
+                              "ticks": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "status",
+                              "color",
+                              "width",
+                              "dash",
+                              "ticks"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"

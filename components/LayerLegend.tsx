@@ -7,10 +7,12 @@ import {
   BIVARIATE,
   classColor,
   dotValue,
+  featureStyle,
   namedColor,
   paletteRamp,
   placeColors,
   shortNumber,
+  STATUS_WORDS,
 } from "@/lib/map-geometry";
 import {
   activeFrame,
@@ -456,6 +458,61 @@ function Key({ layer }: { layer: MapLayer }) {
     case "grid":
       return <PopulationGridKey layer={layer} />;
     case "shapes": {
+      // Found features: a row for each kind and status, drawn as the map draws them.
+      const looks = new Map<
+        string,
+        { look: NonNullable<(typeof layer.shapes)[number]["look"]>; line: boolean }
+      >();
+      for (const s of layer.shapes)
+        if (s.look) {
+          const line = s.geometry.type.includes("Line");
+          const key = [s.look.kind, s.look.status, line].join("|");
+          if (!looks.has(key)) looks.set(key, { look: s.look, line });
+        }
+      if (looks.size)
+        return (
+          <span className="legend-categories">
+            {[...looks.entries()].map(([key, { look, line }]) => {
+              const f = featureStyle(look);
+              const status = STATUS_WORDS[look.status];
+              return (
+                <span className="legend-row" key={key}>
+                  {line ? (
+                    <i
+                      className={
+                        "line" +
+                        (f.dash === "dotted"
+                          ? " dotted"
+                          : f.dash === "solid"
+                            ? ""
+                            : " dashed") +
+                        (look.ticks ? " ticks" : "")
+                      }
+                      style={{
+                        borderTopColor: f.color,
+                        color: f.color,
+                        opacity: f.lineOpacity,
+                      }}
+                    />
+                  ) : (
+                    <i
+                      className={"swatch" + (f.hatched ? " hatch" : "")}
+                      style={{
+                        backgroundColor: f.color + "55",
+                        border:
+                          (f.dash === "solid" ? "1px solid " : "1px dashed ") +
+                          f.color,
+                      }}
+                    />
+                  )}{" "}
+                  {look.kind}
+                  {status ? " (" + status + ")" : ""}
+                </span>
+              );
+            })}
+            <em>As mapped in OpenStreetMap, which may be incomplete.</em>
+          </span>
+        );
       const lines = layer.shapes.some((s) => s.geometry.type.includes("Line"));
       const areas = layer.shapes.some((s) => !s.geometry.type.includes("Line"));
       const color = (line: boolean) =>

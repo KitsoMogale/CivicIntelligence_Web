@@ -18,6 +18,12 @@ EMPTY = {"layers": [], "components": [], "tour": {"steps": [], "current": -1}, "
          "selection": {"source": None, "element": None}, "focus": {"ids": [], "version": 0}, "mapView": None}
 
 
+
+@pytest.fixture(autouse=True)
+def critic_on(monkeypatch):
+    """The critic is paused by default; these tests check how it works when it is turned on."""
+    monkeypatch.setenv("STORYBOARD_CRITIC", "auto")
+
 def known_urls(store):
     urls = {s["url"] for d in store.items.values() for s in d.get("sources", [])}
     return urls | {i["sourceUrl"] for d in store.items.values() for i in d.get("items", [])}

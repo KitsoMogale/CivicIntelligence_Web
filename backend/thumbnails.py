@@ -26,6 +26,10 @@ RAMPS = {
     "reds": [(61, 18, 16), (122, 31, 26), (189, 58, 44), (234, 122, 99), (249, 194, 179)],
 }
 _PROFILE = {p["code"]: p for p in COUNTRY_PROFILES}
+# The named colours of found features (lib/map-geometry.ts NAMED), for their looks.
+LOOK_RGB = {"red": (229, 96, 77), "orange": (240, 138, 75), "amber": (240, 177, 60), "yellow": (241, 214, 92),
+            "green": (92, 191, 106), "teal": (63, 191, 176), "blue": (90, 165, 230), "indigo": (125, 139, 234),
+            "purple": (182, 139, 232), "pink": (233, 139, 191), "brown": (176, 125, 85), "grey": (154, 168, 165)}
 
 
 def _font(size):
@@ -192,10 +196,16 @@ def render_scene(doc, section):
                     draw.polygon([view(*c) for c in corners], fill=(95, 209, 196, 50), outline=(95, 209, 196))
         elif layer["kind"] == "shapes":
             for s in layer["shapes"]:
+                # A found feature in the colour of its kind (grey when disused, fainter when planned).
+                look = s.get("look") or {}
+                rgb = (143, 155, 150) if look.get("status") == "disused" else LOOK_RGB.get(look.get("color"))
+                alpha = 150 if look.get("status") == "planned" else 255
+                width = max(2, round(look.get("width") or 3))
                 for line in _lines(s["geometry"]):
-                    draw.line([view(*p) for p in line[:: max(1, len(line) // 300)]], fill=(142, 202, 230), width=3)
+                    draw.line([view(*p) for p in line[:: max(1, len(line) // 300)]], fill=(*(rgb or (142, 202, 230)), alpha), width=width)
                 for ring in _rings(s["geometry"]):
-                    draw.polygon([view(*p) for p in ring[:: max(1, len(ring) // 300)]], fill=(154, 209, 160, 80), outline=(154, 209, 160))
+                    fill = rgb or (154, 209, 160)
+                    draw.polygon([view(*p) for p in ring[:: max(1, len(ring) // 300)]], fill=(*fill, 50 if alpha < 255 else 80), outline=fill)
     small, big = _font(12), _font(22)
     headline = None
     for a in section["teachingActions"]:

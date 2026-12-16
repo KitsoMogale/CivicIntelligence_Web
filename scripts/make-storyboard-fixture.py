@@ -1,9 +1,12 @@
-"""Write scripts/fixtures/storyboard-lesson.ndjson: a compiled three-scene lesson for the browser test.
+"""Write scripts/fixtures/storyboard-lesson.ndjson: a compiled five-scene lesson for the browser test.
 
 The scenes come from the real scene compiler and the bundled Kenya data, and
 are sent as separate "lesson" parts, like a streamed answer. No AI is called.
+Kenya's railways and stations go through the real find_features with rows saved
+from OpenStreetMap (scripts/fixtures/kenya-railways-osm.json), so nothing is fetched.
 Run from the project root:  backend/.venv/Scripts/python.exe scripts/make-storyboard-fixture.py
 """
+import asyncio
 import copy
 import json
 import sys
@@ -11,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from backend.datasets import DatasetStore, data_pack  # noqa: E402
+from backend import features  # noqa: E402
+from backend.datasets import DatasetStore, data_pack, register_tool_result  # noqa: E402
 from backend.patterns import LessonCompiler  # noqa: E402
 from backend.scene_checks import lesson_report  # noqa: E402
 from backend.teacher import apply_command  # noqa: E402
@@ -56,15 +60,35 @@ SCENES = [
                "label": "Goods by rail to the port", "style": "solid", "color": "orange"},
               {"id": "around-nairobi", "kind": "rings", "through": ["nairobi"], "km": 150, "label": "From Nairobi",
                "style": "solid", "color": "auto"}]),
+    # Real things found by kind: railways in the look of their status (planned dashed, disused grey) and stations.
+    scene("kenya-railways", "Kenya's railways", "route", ["osm-railway-rail-ke"], [
+        ("The standard gauge railway runs from Mombasa to Nairobi.", "trace", ["mombasa-nairobi-standard-gauge-railway"]),
+        ("Beyond Naivasha, its extension towards Kisumu is only planned.", "focus", ["sgr-naivasha-kisumu-phase-2b"]),
+        ("The old branch to Nyahururu is disused.", "focus", ["gilgil-nyahururu-mgr"])],
+          ["mombasa-nairobi-standard-gauge-railway"]),
 ]
+RAILWAYS = {"kinds": ["railway", "rail-station"], "near": "", "km": None, "bounds": [], "country": "KE", "name": "",
+            "status": "any", "limit": 16}
+
+
+def railways(store, shapes):
+    """Kenya's railways and stations through the real find_features, answered from saved OpenStreetMap rows."""
+    saved = json.loads((ROOT / "scripts" / "fixtures" / "kenya-railways-osm.json").read_text(encoding="utf-8"))
+
+    async def answer(client, sql):
+        return saved["lines"] if "FROM postpass_line" in sql else saved["points"]
+    features._postpass = answer
+    result = asyncio.run(features.find_features(RAILWAYS, None, store, shapes, "KE"))
+    return register_tool_result("find_features", RAILWAYS, result, store, "KE")[0]["id"]
 
 
 def main():
-    store = DatasetStore()
+    store, shapes = DatasetStore(), {}
     data_pack("KE", store)
+    assert railways(store, shapes) == "osm-railway-rail-ke"
     known = {s["url"] for d in store.items.values() for s in d.get("sources", [])}
     known |= {i["sourceUrl"] for d in store.items.values() for i in d.get("items", [])}
-    compiler = LessonCompiler(store, {}, "KE", known)
+    compiler = LessonCompiler(store, shapes, "KE", known)
     doc, events, everything = copy.deepcopy(EMPTY), [{"type": "delta", "text": "Kenya's output is concentrated in a few counties."}], []
     for s in SCENES:
         commands, _ = compiler.compile(s)

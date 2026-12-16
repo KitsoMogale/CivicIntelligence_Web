@@ -36,6 +36,7 @@ import {
   luminance,
   mergeBounds,
   namedColor,
+  featureStyle,
   paletteRamp,
   placeColors,
   placeRadius,
@@ -131,6 +132,7 @@ const CLICKABLE = [
   "lesson-shapes-line",
   "lesson-shapes-line-dashed",
   "lesson-shapes-line-dotted",
+  "lesson-shapes-line-construction",
   "lesson-shapes-fill",
   "lesson-zones-fill",
   "lesson-areas-fill",
@@ -592,7 +594,13 @@ function installLessonLayers(
       paint: {
         "line-color": ["get", "line"],
         "line-width": ["get", "lineWidth"],
-        "line-opacity": ["coalesce", ["get", "opacity"], 1],
+        // A found feature's line has its own opacity; its fill keeps "opacity".
+        "line-opacity": [
+          "coalesce",
+          ["get", "lineOpacity"],
+          ["get", "opacity"],
+          1,
+        ],
         ...(dash === "dashed"
           ? { "line-dasharray": [3, 2] }
           : dash === "dotted"
@@ -626,6 +634,31 @@ function installLessonLayers(
   });
   dashed("lesson-shapes-line-dashed", "lesson-shapes", "dashed");
   dashed("lesson-shapes-line-dotted", "lesson-shapes", "dotted");
+  // Found features: short dashes for one under construction, sleepers along a railway.
+  add({
+    id: "lesson-shapes-line-construction",
+    type: "line",
+    source: "lesson-shapes",
+    filter: ["==", ["get", "dash"], "construction"],
+    paint: {
+      "line-color": ["get", "line"],
+      "line-width": ["get", "lineWidth"],
+      "line-opacity": ["coalesce", ["get", "lineOpacity"], 1],
+      "line-dasharray": [1.2, 0.9],
+    },
+  });
+  add({
+    id: "lesson-shapes-ticks",
+    type: "line",
+    source: "lesson-shapes",
+    filter: ["==", ["get", "ticks"], true],
+    paint: {
+      "line-color": ["get", "line"],
+      "line-width": ["+", ["get", "lineWidth"], 5],
+      "line-opacity": ["coalesce", ["get", "lineOpacity"], 1],
+      "line-dasharray": [0.18, 2.2],
+    },
+  });
   dashed("lesson-shared-borders-solid", "lesson-shared-borders", "solid");
   dashed("lesson-shared-borders-dashed", "lesson-shared-borders", "dashed");
   dashed("lesson-shared-borders-dotted", "lesson-shared-borders", "dotted");
@@ -1824,6 +1857,44 @@ export default function LearnMap() {
             l.style === "auto" ? (isLine ? "line" : "fill") : l.style;
           const lit = emphasis.has(sh.id),
             chosen = isSelected(l.id, sh.id);
+          if (sh.look) {
+            // A found feature: the look of its kind and status, whatever the layer's colour.
+            const f = featureStyle(sh.look);
+            const shade = chosen ? "#ffffff" : lit ? "#fff3c4" : f.color;
+            shapeFeatures.push({
+              type: "Feature",
+              geometry: sh.geometry as Geometry,
+              properties: {
+                layer: l.id,
+                id: sh.id,
+                // The label already says a status other than in use.
+                tip: [sh.label, sh.look.kind, l.asOf ?? ""]
+                  .filter(Boolean)
+                  .join(" · "),
+                fillable: !isLine && style !== "line" && style !== "outline",
+                fill: shade,
+                opacity: dimOthers && !lit ? 0.06 : f.fillOpacity,
+                lineOpacity: dimOthers && !lit ? 0.3 : f.lineOpacity,
+                line: shade,
+                lineWidth:
+                  (isLine ? f.width : Math.max(1.2, f.width)) +
+                  (chosen || lit ? 1.4 : 0),
+                dash: f.dash,
+                hatched: !isLine && f.hatched,
+                ticks: isLine && sh.look.ticks,
+              },
+            });
+            const at = anchor.get(sh.id);
+            if (l.options?.labels?.alongLine && isLine)
+              lineLabels.push({
+                type: "Feature",
+                geometry: sh.geometry as Geometry,
+                properties: { layer: l.id, text: sh.label },
+              });
+            else if (at && l.labels !== "none")
+              label(at, sh.label, 12, "area", lit || chosen);
+            continue;
+          }
           const color = chosen
             ? "#ffffff"
             : lit
@@ -2105,13 +2176,19 @@ export default function LearnMap() {
               label([p.longitude, p.latitude], p.label, 10, "place", true);
             continue;
           }
-          const color = l.second
-            ? rampColor(
-                secondary.get(p.id) ?? null,
-                secondaryRange,
-                paletteRamp("blues", false),
-              )
-            : namedColor(l.color, placeColors[p.category] ?? placeColors.other);
+          const color =
+            p.status === "disused"
+              ? "#8f9b96"
+              : l.second
+                ? rampColor(
+                    secondary.get(p.id) ?? null,
+                    secondaryRange,
+                    paletteRamp("blues", false),
+                  )
+                : namedColor(
+                    l.color,
+                    placeColors[p.category] ?? placeColors.other,
+                  );
           const rank = rankOf.get(p.id);
           let radius =
             l.display === "bubbles"
@@ -2150,14 +2227,24 @@ export default function LearnMap() {
               color,
               radius,
               approximate: p.precision === "approximate",
-              opacity: l.display === "bubbles" ? 0.6 : 0.95,
+              // A planned or disused feature is faded; one being built is ringed in amber.
+              opacity:
+                l.display === "bubbles"
+                  ? 0.6
+                  : p.status === "planned"
+                    ? 0.5
+                    : p.status === "disused"
+                      ? 0.7
+                      : 0.95,
               stroke: chosen
                 ? "#ffffff"
                 : lit
                   ? HIGHLIGHT
-                  : l.display === "bubbles"
-                    ? color
-                    : "#071013",
+                  : p.status === "construction"
+                    ? "#e9b872"
+                    : l.display === "bubbles"
+                      ? color
+                      : "#071013",
               strokeWidth: chosen || lit ? 3 : 1.6,
               icon:
                 l.display === "icons" && !rank && !p.badge

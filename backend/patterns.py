@@ -60,6 +60,15 @@ KIND_LOOKS = (
 )
 
 
+def feature_views(d):
+    """A features dataset (find_features) as the views the map draws: its icons as places, its lines and outlines as
+    shapes, each titled by the kinds it holds. Other datasets are their own view."""
+    if d["kind"] != "features":
+        return [d]
+    return ([{**d, "kind": "places", "features": True, "title": d.get("pointsTitle") or d["title"]}] if d.get("items") else []) \
+        + ([{**d, "kind": "shapes", "features": True, "title": d.get("shapesTitle") or d["title"]}] if d.get("shapes") else [])
+
+
 def kind_look(texts):
     """The usual colour of features of one kind (water blue, rail grey, roads amber), or auto when they differ."""
     looks = {next((color for pattern, color in KIND_LOOKS if pattern.search(t or "")), "auto") for t in texts}
@@ -325,8 +334,9 @@ class LessonCompiler:
                 "areas": [{"id": canon(i), "label": area_name(i)[:180], "detail": "", "value": None, "category": ""} for i in ids],
                 "sources": sources, "asOf": None}
 
-    def places_layer(self, dataset, display=None, ranked=False):
-        """ranked: number the bubbles by size (only when the scene points out the largest or smallest)."""
+    def places_layer(self, dataset, display=None, ranked=False, labels=None):
+        """ranked: number the bubbles by size (only when the scene points out the largest or smallest).
+        labels: none for a city's unnamed assets (the default when places have records); found features keep their names."""
         items = dataset["items"]
         valued = [i for i in items if i.get("value") is not None]
         if display is None:
@@ -351,13 +361,15 @@ class LessonCompiler:
                            "category": i.get("category") or "other", "value": i.get("value"), "sourceUrl": i["sourceUrl"]})
             if i.get("asset"):
                 places[-1]["asset"] = i["asset"]
+            if i.get("status") in ("construction", "planned", "disused"):
+                places[-1]["status"] = i["status"]
         sources = self._sources([dataset])
         for p in places:
             if p["sourceUrl"] not in {s["url"] for s in sources}:
                 sources.append({"title": "Location · " + p["label"][:200], "url": p["sourceUrl"], "date": None})
         assets = any(p.get("asset") for p in places)
         return {"id": lid, "kind": "places", "title": dataset["title"][:180], "unit": dataset.get("unit", "")[:80],
-                "display": display, "ranked": ranked, "labels": "none" if assets else "auto",
+                "display": display, "ranked": ranked, "labels": labels or ("none" if assets else "auto"),
                 "places": places, "sources": sources[:20], "asOf": dataset.get("period") or None}
 
     def flows_layer(self, dataset):
@@ -373,7 +385,12 @@ class LessonCompiler:
 
     def shapes_layer(self, dataset, ids=None):
         chosen = [s for s in dataset["shapes"] if not ids or s["id"] in ids] or dataset["shapes"]
-        lid = slug(dataset["id"] + "-" + "-".join(s["id"] for s in chosen)[:40], 80)
+        if dataset.get("features"):
+            # All of a search's lines and outlines, or a few pulled into another bit: never the same ID for both.
+            some = hashlib.sha1("|".join(sorted(s["id"] for s in chosen)).encode()).hexdigest()[:6]
+            lid = slug(dataset["id"] + "-" + ("shapes" if len(chosen) == len(dataset["shapes"]) else some), 80)
+        else:
+            lid = slug(dataset["id"] + "-" + "-".join(s["id"] for s in chosen)[:40], 80)
         shapes = []
         for s in chosen:
             stored = self.shapes.get(s["ref"])
@@ -384,13 +401,18 @@ class LessonCompiler:
             asset = s.get("asset") or (stored.get("asset") if isinstance(stored, dict) else None)
             if asset:
                 shapes[-1]["asset"] = asset
+            if s.get("look"):
+                shapes[-1]["look"] = s["look"]
         if not shapes:
             raise SceneError("The route or outline is not available; call find_shapes and use the returned dataset.")
         # Drawn in the look of their kind: a local network by what it carries, a found shape by its mapped type and name.
         network = dataset["title"] if str(dataset["id"]).endswith("-network") else ""
         looks = [f"{network} {s.get('feature') or ''} {s['label']}" for s in chosen if s["id"] in {x["id"] for x in shapes}]
         layer = {"id": lid, "kind": "shapes", "title": dataset["title"][:180], "unit": "", "style": "auto",
-                 "shapes": shapes, "sources": self._sources([dataset]), "asOf": None}
+                 "shapes": shapes, "sources": self._sources([dataset]),
+                 "asOf": (dataset.get("period") or None) if dataset.get("features") else None}
+        if any(x.get("look") for x in shapes):
+            return layer  # found features: each in the look of its own kind and status
         color = kind_look(looks)
         return {**layer, "color": color} if color != "auto" else layer
 
@@ -573,7 +595,7 @@ class LessonCompiler:
         def held(d):
             return pointed & ({i["id"] for i in d.get("items") or []} | {s["id"] for s in d.get("shapes") or []})
         found = [d for d in self.store.items.values()
-                 if d["kind"] in ("places", "shapes") and all(d is not x for x in drawn) and held(d)]
+                 if d["kind"] in ("places", "shapes", "features") and all(d is not x for x in drawn) and held(d)]
         return sorted(found, key=lambda d: -len(held(d)))
 
     def pull_in(self, scene, on_map):
@@ -587,14 +609,15 @@ class LessonCompiler:
         wanted += [t for b in beats for t in b.get("targets") or []] + list(scene.get("focus") or [])
         wanted = [t for t in dict.fromkeys(wanted) if isinstance(t, str) and t and t not in on_map and not known_area(t)]
         layers, places, lines = [], 0, 0
-        for d in self.store.items.values():
+        for d in [v for x in self.store.items.values() for v in feature_views(x)]:
             if not wanted:
                 break
             if d["kind"] == "places":
                 items = [i for i in d.get("items") or [] if i["id"] in wanted][:12 - places]
                 if items:
                     key = hashlib.sha1("|".join(sorted(i["id"] for i in items)).encode()).hexdigest()[:6]
-                    layers.append(self.places_layer({**d, "id": f"{d['id'][:50]}-{key}", "items": items}, "icons"))
+                    layers.append(self.places_layer({**d, "id": f"{d['id'][:50]}-{key}", "items": items}, "icons",
+                                                    labels="auto" if d.get("features") else None))
                     places += len(items)
             elif d["kind"] == "shapes":
                 ids = [s["id"] for s in d.get("shapes") or [] if s["id"] in wanted][:6 - lines]
@@ -769,9 +792,10 @@ class LessonCompiler:
             self.warnings.append(f"{sid}: unknown datasets {', '.join(missing[:3])}"
                                  + (f"; drew {', '.join(d['id'] for d in found)}, which hold what it points at" if found else ""))
         numeric = [d for d in datasets if d["kind"] in ("regions", "countries")]
-        places = [d for d in datasets if d["kind"] == "places"]
+        views = [v for d in datasets for v in feature_views(d)]   # a features dataset is drawn as icons and shapes
+        places = [d for d in views if d["kind"] == "places"]
         flows = [d for d in datasets if d["kind"] == "flows"]
-        shapes = [d for d in datasets if d["kind"] == "shapes"]
+        shapes = [d for d in views if d["kind"] == "shapes"]
         series = [d for d in datasets if d["kind"] == "series"]
         commands, layers, reveal_later = [], [], []
         if pattern == "change" and not any(d.get("frames") for d in numeric):
@@ -822,10 +846,12 @@ class LessonCompiler:
                     year = ""
         cues_used = {b.get("cue") for b in scene.get("beats") or [] if isinstance(b, dict)}
         for d in places:
-            display = "icons" if pattern in ("value_chain", "zoom_in", "route", "network") else None
-            layer = self.places_layer(d, display, ranked=bool(cues_used & {"top", "bottom"}))
+            display = "icons" if d.get("features") or pattern in ("value_chain", "zoom_in", "route", "network") else None
+            layer = self.places_layer(d, display, ranked=bool(cues_used & {"top", "bottom"}),
+                                      labels="auto" if d.get("features") else None)
             commands += self._emit("layer", layer)
-            (layers if not layers or pattern in ("places", "network") else reveal_later).append(layer["id"])
+            # Found features are what the scene shows: on the map from the start.
+            (layers if not layers or d.get("features") or pattern in ("places", "network") else reveal_later).append(layer["id"])
         for d in flows:
             if not main:
                 partners = [f["to"] for f in d["flows"] if f["to"] in COUNTRY_CODES]
@@ -838,7 +864,8 @@ class LessonCompiler:
             (reveal_later if layers else layers).append(layer["id"])
             cue_targets.setdefault("flows", [layer["id"]])
         for d in shapes:
-            wanted = [f for f in focus if f in {s["id"] for s in d["shapes"]}] if pattern != "network" else []
+            # A found route draws only the focused one; a network or a set of found features draws all.
+            wanted = [f for f in focus if f in {s["id"] for s in d["shapes"]}] if pattern != "network" and not d.get("features") else []
             layer = self.shapes_layer(d, wanted)
             commands += self._emit("layer", layer)
             layers.append(layer["id"])

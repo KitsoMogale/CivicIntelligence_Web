@@ -934,6 +934,7 @@ TOOL_STATUS = {
     "find_places": "Finding places on the map…",
     "find_shapes": "Tracing real routes and outlines…",
     "find_facilities": "Finding facilities on the map…",
+    "find_features": "Finding real features on the map…",
     "find_images": "Finding photos…",
 }
 

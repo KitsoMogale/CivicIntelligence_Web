@@ -267,6 +267,7 @@ export const placeColors: Record<string, string> = {
   rail: "#a3b4c8",
   road: "#a3b4c8",
   power: "#f1d65c",
+  substation: "#e3c24a",
   coal: "#8d7b6a",
   gas: "#f0a35e",
   hydro: "#4aa8d8",
@@ -275,6 +276,10 @@ export const placeColors: Record<string, string> = {
   wind: "#9fd8e8",
   dam: "#5f9fc4",
   water: "#5fd1c4",
+  treatment: "#62b6e8",
+  wastewater: "#b0916e",
+  pump: "#7ab8d9",
+  storage: "#a3d5ec",
   mine: "#f2a65a",
   "oil-gas": "#e8796d",
   refinery: "#d9705f",
@@ -293,6 +298,7 @@ export const placeColors: Record<string, string> = {
   stadium: "#f2c879",
   tourism: "#f6a6b2",
   nature: "#7fb069",
+  peak: "#c9b38f",
   protest: "#f07f6a",
   election: "#7fb3f0",
   disaster: "#f05d4f",
@@ -477,6 +483,40 @@ export const NAMED: Record<string, string> = {
 /** A named colour, or the fallback for "auto" and unknown names. */
 export function namedColor(name: string | undefined, fallback: string) {
   return readableMapColor((name && name !== "auto" && NAMED[name]) || fallback);
+}
+/** A found feature's status, in words for the legend and tips ("" when in use). */
+export const STATUS_WORDS: Record<string, string> = {
+  construction: "under construction",
+  planned: "planned",
+  disused: "disused",
+};
+/**
+ * How a found feature is drawn: the colour, width and dash of its kind,
+ * changed by its status. Planned: dashed and fainter. Under construction:
+ * short dashes, and areas hatched. Disused: grey and dotted.
+ */
+export function featureStyle(look: {
+  color: string;
+  width: number;
+  dash: "solid" | "dashed" | "dotted";
+  status: string;
+}) {
+  const disused = look.status === "disused";
+  return {
+    color: disused ? "#8f9b96" : namedColor(look.color, "#8ecae6"),
+    width: look.width,
+    dash:
+      look.status === "planned"
+        ? "dashed"
+        : look.status === "construction"
+          ? "construction"
+          : disused
+            ? "dotted"
+            : look.dash,
+    lineOpacity: look.status === "planned" ? 0.75 : disused ? 0.7 : 0.95,
+    fillOpacity: look.status === "planned" ? 0.08 : disused ? 0.1 : 0.24,
+    hatched: look.status === "construction",
+  } as const;
 }
 /** Sequential scales, dark to bright so higher values stand out on the dark map. */
 export const PALETTES: Record<string, string[]> = {

@@ -3300,6 +3300,23 @@ svg {
 .line.dotted {
   border-top: 3px dotted #e2bd7f;
 }
+/* A railway's sleepers, in the line's colour (set as the text colour). */
+.line.ticks {
+  position: relative;
+}
+.line.ticks::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  height: 7px;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 1.5px,
+    transparent 1.5px 5px
+  );
+}
 .legend-source {
   padding-left: 22px;
   color: #8fa898;

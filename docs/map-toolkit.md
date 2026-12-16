@@ -31,12 +31,13 @@ So the AI could not:
 
 - **Draw on the map.** It could not draw a line, an arrow or an outline of its
   own, or put a name across a mountain range.
-- **Show most real things.** This is still so: its five finders give named
-  outlines and routes, 14 kinds of facility, named places, photos, and local
-  water, power, transport and oil-gas networks in a box up to 0.8 degrees wide.
-  Reservoirs as water bodies, rivers by catchment, land cover, towns growing
-  over the years, or the ground along a pipeline are out of reach (step 2 of
-  the build order).
+- **Show most real things.** Its five finders gave named outlines and routes,
+  14 kinds of facility, named places, photos, and local water, power,
+  transport and oil-gas networks in a box up to 0.8 degrees wide. Reservoirs
+  as water bodies, the rivers and tunnels of a water system, or power lines by
+  voltage were out of reach until step 2 of the build order. Rivers by
+  catchment, land cover, towns growing over the years and the ground along a
+  pipeline still are.
 - **Use what is already built.** The map engine has 131 operations from the
   earlier map intelligence specification: buffers, nearest, routes, travel-time
   areas, network traces, split views, pen marks. The storyboard AI could ask
@@ -48,6 +49,12 @@ bit can add up to four drawings, and each paragraph up to three moves. The AI
 can draw lines, arrows, areas, circles and bands, use every pen mark, name a
 region across the map, choose its shots, and ask for distances, what lies
 within reach, the nearest place, true size and side-by-side maps.
+
+The second step is built too: `find_features` finds real things of 58 kinds
+in OpenStreetMap ([in lessons today](#in-lessons-today)) near a place or line,
+in a box or across a country, each with its status (existing, under
+construction, planned, disused). The map draws each in the look of its kind
+and status.
 
 The new set changes the vocabulary, not just the number of tools. The AI
 composes each bit from a shot, a small cast of things on the map, and moves for
@@ -78,7 +85,7 @@ Finders run while the AI researches, before it composes. Each returns:
 
 | Tool              | What it gets                                                                                                                                                                           | Status                                                                                                 |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `find.features`   | Real features of one or more kinds ([the feature list](#the-feature-list)) in an area, along a line or near a place. Filters: name, status, attribute (reservoirs over 100 million m³) | New. Today: 14 facility kinds (`find_facilities`) and four local networks (`get_local_infrastructure`) |
+| `find.features`   | Real features of one or more kinds ([the feature list](#the-feature-list)) in an area, along a line or near a place. Filters: name, status, attribute (reservoirs over 100 million m³) | Partial: in lessons, 58 kinds from OpenStreetMap ([in lessons today](#in-lessons-today)), up to four a call, within 150 km of a found place or line, in a box up to 5 degrees, or across a country; name and status filters. Attribute filters and the other sources new |
 | `find.named`      | The outline or line of one named thing: a lake, park, mining area, river, railway, pipeline                                                                                            | Lessons (`find_shapes`)                                                                                |
 | `find.places`     | Coordinates of named places                                                                                                                                                            | Lessons (`find_places`)                                                                                |
 | `find.network`    | A local system: its pipes or lines, its nodes and their recorded attributes                                                                                                            | Lessons (`get_local_infrastructure`: water, power, transport, oil-gas)                                 |
@@ -109,6 +116,34 @@ its data comes from. "OSM" is OpenStreetMap.
 | Hazards and climate     | flood zone, drought area, fire hotspot, earthquake, cyclone track, landslide area, rainfall, temperature, air quality station                                                                                                                                          | Areas, dated points and grids                                                                         | NASA FIRMS, USGS and other dated feeds                                                          |
 | History and culture     | historical border, battle site, heritage site, religious site, historical route or railway                                                                                                                                                                             | Outlines, icons and dated lines                                                                       | OSM, Wikidata; historical borders need a licensed source                                        |
 
+#### In lessons today
+
+`find_features` (backend/features.py) returns these kinds from OpenStreetMap:
+
+- **Water:** reservoir, lake, wetland, water tunnel, river, canal, water
+  pipeline, dam, treatment works, wastewater works, pump station, water
+  reservoir or tower, desalination plant, borehole, spring.
+- **Energy:** solar farm, wind farm, power station (coloured by fuel),
+  substation, power line (by voltage), oil or gas pipeline, refinery, oil or
+  gas field.
+- **Transport:** railway, station, major road, port, airport, border crossing,
+  ferry route.
+- **Land:** protected area, forest, glacier, island, peak.
+- **Settlements:** city or town, suburb or township, informal settlement.
+- **Services:** hospital, clinic, school, university, police station, prison,
+  court, government office, embassy, military area, landfill.
+- **Economy:** mine, industrial area, factory, market, data centre.
+- **History and culture:** heritage site, battlefield, place of worship,
+  attraction.
+
+Areas come as outlines, the largest first; one too small to see at the
+search's scale is shown as an icon. A reservoir with no name of its own takes
+its dam wall's ("Vaal Dam reservoir"). A river's or railway's mapped segments
+are joined into one line by name, and unnamed lines by operator and class.
+Each search returns at most 60 features: every kind asked for takes its turn,
+the named and largest or best known first, and the result says how many were
+left out.
+
 ## 2. Draw: put things on the map
 
 Everything drawn is a cast member with an ID, so paragraphs can point at it,
@@ -123,7 +158,7 @@ move it or remove it. Each says what it rests on:
 
 | Tool            | What the learner sees                                                                                                                       | Status                                                                |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `draw.features` | Found features in the look of their kind and status (existing, planned, under construction, disused), named, with their attributes on click | Partial: places and shapes layers exist; looks by kind and status new |
+| `draw.features` | Found features in the look of their kind and status (existing, planned, under construction, disused), named, with their attributes on click | Lessons (a `find_features` dataset: its icons, lines and outlines together) |
 | `draw.image`    | A georeferenced image laid on the map: a historical map, a plan from a report, with its credit                                              | New                                                                   |
 
 ### Data
@@ -163,8 +198,8 @@ move it or remove it. Each says what it rests on:
 
 | Tool               | What it controls                                                                                                                              | Status                                                                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `style.kind`       | The default look of every feature kind (water blue, power lines by voltage, rail with ticks, roads by class), so the AI never designs symbols | Partial: lines and outlines from `find_shapes` and local networks are coloured by kind; widths, ticks and the full feature list new |
-| `style.status`     | Existing, planned (dashed), under construction (hatched), disused (grey)                                                                      | New                                                                                                                                 |
+| `style.kind`       | The default look of every feature kind (water blue, power lines by voltage, rail with ticks, roads by class), so the AI never designs symbols | Lessons: every `find_features` kind has a colour, width and dash (power lines wider by voltage, railways with sleepers, roads by class, tunnels dotted); lines and outlines from `find_shapes` and local networks are coloured by kind |
+| `style.status`     | Existing, planned (dashed), under construction (hatched), disused (grey)                                                                      | Lessons: planned dashed and fainter; under construction short-dashed, areas hatched, icons ringed in amber; disused grey and dotted, icons faded |
 | `style.set`        | Colour or palette, opacity, line width (fixed or by value), dashes, arrowheads, icon, label size                                              | Built (lessons choose only the palette)                                                                                             |
 | `style.emphasis`   | Highlight, glow, pulse, outline, isolate, or dim everything else (spotlight)                                                                  | Partial: spotlight and highlight in lessons; the rest built                                                                         |
 | `style.quietBase`  | Grey out the base map so the subject stands out                                                                                               | New                                                                                                                                 |
@@ -374,6 +409,7 @@ use.
 | Source                                                          | What it gives                                                                              | Terms                                                                                                                                                                      |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | OpenStreetMap (Overpass API)                                    | Almost every feature kind above, worldwide                                                 | ODbL, credited "© OpenStreetMap contributors" (already used)                                                                                                               |
+| OpenStreetMap via [Postpass](https://github.com/woodpeck/postpass) (Geofabrik) | The same data as SQL with GeoJSON answers, updated every few minutes: used by `find_features`. The public Overpass servers were full or down in December 2026; the older finders still use them | ODbL, as above. Postpass publishes no usage limits: searches send one to three small queries, and answers are cached for an hour                                           |
 | Natural Earth                                                   | Small-scale rivers, lakes and physical regions                                             | Public domain                                                                                                                                                              |
 | Wikidata                                                        | Facts about named features: capacity, height, opening year                                 | CC0                                                                                                                                                                        |
 | geoBoundaries, WorldPop                                         | Boundaries; population grids                                                               | Already used, with their credits                                                                                                                                           |
@@ -404,6 +440,16 @@ use.
      rest of the built analysis (routes, reach, networks, totals by area).
 2. **Real things.** `find.features` with the OpenStreetMap feature list, drawn
    by kind and status.
+   - Built for lessons: `find_features` with 58 kinds ([in lessons
+     today](#in-lessons-today)), near a found place or line, in a box or
+     across a country, with name and status filters. One dataset per search,
+     drawn as icons, lines and outlines in the look of their kind and status,
+     with each feature's recorded attributes and source on click. The legend
+     keys each kind and status.
+   - Still to do: attribute filters (capacity, voltage, diameter), the other
+     sources (dam and reservoir records, HydroSHEDS rivers with flow
+     direction, energy databases), rivers widening downstream, pipes by
+     diameter, and moving the older finders off Overpass.
 3. **Camera.** Fly along, orbit, tilt in, the magnifier inset.
 4. **Motion.** Flow on real lines, travel along real geometry, grow, fill.
 5. **New grids.** Elevation (profiles and relief), built-up growth, surface

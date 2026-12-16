@@ -226,6 +226,7 @@ export const placeCategories = [
   "rail",
   "road",
   "power",
+  "substation",
   "coal",
   "gas",
   "hydro",
@@ -234,6 +235,10 @@ export const placeCategories = [
   "wind",
   "dam",
   "water",
+  "treatment",
+  "wastewater",
+  "pump",
+  "storage",
   "mine",
   "oil-gas",
   "refinery",
@@ -252,11 +257,37 @@ export const placeCategories = [
   "stadium",
   "tourism",
   "nature",
+  "peak",
   "protest",
   "election",
   "disaster",
   "other",
 ] as const;
+/** The status of a real feature as mapped: in use, being built, planned, or out of use. */
+export const featureStatuses = [
+  "existing",
+  "construction",
+  "planned",
+  "disused",
+] as const;
+/**
+ * How a found feature (find_features) is drawn: the look of its kind (water
+ * blue, power lines yellow and wider by voltage, railways grey with sleepers)
+ * and its status (planned dashed, under construction hatched, disused grey).
+ */
+export const featureLookSchema = z
+  .object({
+    /** The kind as the legend names it: "River", "Power line (400 kV)". */
+    kind: z.string().max(60),
+    status: z.enum(featureStatuses),
+    color: z.enum(colorNames),
+    width: z.number().min(0.5).max(8),
+    dash: z.enum(["solid", "dashed", "dotted"]),
+    /** Cross ticks along the line, like a railway's sleepers. */
+    ticks: z.boolean(),
+  })
+  .strict();
+export type FeatureLook = z.infer<typeof featureLookSchema>;
 export const placesLayerSchema = z
   .object({
     id,
@@ -308,6 +339,8 @@ export const placesLayerSchema = z
             sourceUrl: sourceSchema.shape.url,
             asset: assetRecordSchema.nullish(),
             evidence: z.array(assetEvidenceSchema).max(12).nullish(),
+            /** A found feature that is not (or no longer) in use is drawn faded. */
+            status: z.enum(featureStatuses).nullish(),
           })
           .strict(),
       )
@@ -456,6 +489,8 @@ export const shapesLayerSchema = z
             geometry: shapeGeometrySchema,
             asset: assetRecordSchema.nullish(),
             evidence: z.array(assetEvidenceSchema).max(12).nullish(),
+            /** A found feature's own look, which the layer's colour and dash do not change. */
+            look: featureLookSchema.nullish(),
           })
           .strict(),
       )

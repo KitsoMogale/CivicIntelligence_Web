@@ -39,7 +39,11 @@ def _data_layers(document, ids):
             found.append((lid, "named"))
         else:
             found.append((lid, "data"))
-    return found
+    # A found-features dataset (find_features) is drawn as two layers, its icons ("<dataset>-icons") and its lines and
+    # outlines ("<dataset>-shapes"): one dataset on the map, so its second layer does not add to the crowd.
+    icons = {lid[:-len("-icons")] for lid, k in found if k == "data" and lid.startswith("osm-") and lid.endswith("-icons")}
+    return [(lid, "named" if k == "data" and lid.endswith("-shapes") and lid[:-len("-shapes")] in icons else k)
+            for lid, k in found]
 
 
 def _drawing(layer):
