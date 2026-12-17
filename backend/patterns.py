@@ -125,6 +125,17 @@ SLUG = re.compile(r"[^a-z0-9-]+")
 CHAPTER_NUMBER = re.compile(r"^\s*(?:(?:chapter|part)\s+\d{1,2}\b\s*[.:)\-\u2013\u2014]?\s*|\d{1,2}\s*[.:)\-\u2013\u2014]\s+)", re.I)
 
 
+# On the map's key, under a layer drawn from figures the AI gave from its own knowledge (a live lesson's add_data).
+OWN_FIGURES = "The AI teacher's own figures, not checked against a published source."
+
+
+def own_note(layer, *datasets):
+    """Mark a layer whose figures are the AI's own: the learner sees which figures were not checked."""
+    if any(d and d.get("own") for d in datasets):
+        layer["options"] = {**(layer.get("options") or {}), "howToRead": OWN_FIGURES}
+    return layer
+
+
 class SceneError(ValueError):
     """A scene the engine cannot draw; the message tells the AI how to fix it."""
 
@@ -308,7 +319,9 @@ class LessonCompiler:
 
     def _style(self, dataset):
         values = [v for v in dataset.get("values", {}).values() if v is not None]
-        return "diverging" if values and min(values) < 0 < max(values) else "heat"
+        if len(values) < 3:
+            return "highlight"  # one or two figures cannot be compared by colour: their areas are picked out instead
+        return "diverging" if min(values) < 0 < max(values) else "heat"
 
     def _emit(self, kind, obj):
         """A command for a new or changed shared object (layers are reused across scenes)."""
@@ -325,6 +338,9 @@ class LessonCompiler:
 
     # ------------------------------------------------------------- layers
     def areas_layer(self, dataset, scene, style=None, second=None, labels="values"):
+        if not style and self._style(dataset) == "highlight":
+            self.warnings.append(f"{scene.get('id', '')}: {dataset['id']} has fewer than 3 figures, so its areas are picked out, "
+                                 "not coloured by value; add more regions or countries to compare them")
         style = style or self._style(dataset)
         lid = slug(dataset["id"] + "-" + style, 80)
         values = {k: v for k, v in dataset["values"].items() if v is not None}
@@ -348,7 +364,7 @@ class LessonCompiler:
             layer["second"] = {"title": second["title"][:180], "unit": second.get("unit", "")[:80],
                                "values": [{"id": canon(k), "value": v} for k, v in second["values"].items() if k in values]}
             layer["sources"] = self._sources([dataset, second])
-        return layer
+        return own_note(layer, dataset, second)
 
     def highlight_layer(self, ids, title, sources):
         lid = slug("focus-" + "-".join(sorted(ids))[:60], 80)
@@ -390,9 +406,9 @@ class LessonCompiler:
             if p["sourceUrl"] not in {s["url"] for s in sources}:
                 sources.append({"title": "Location · " + p["label"][:200], "url": p["sourceUrl"], "date": None})
         assets = any(p.get("asset") for p in places)
-        return {"id": lid, "kind": "places", "title": dataset["title"][:180], "unit": dataset.get("unit", "")[:80],
-                "display": display, "ranked": ranked, "labels": labels or ("none" if assets else "auto"),
-                "places": places, "sources": sources[:20], "asOf": dataset.get("period") or None}
+        return own_note({"id": lid, "kind": "places", "title": dataset["title"][:180], "unit": dataset.get("unit", "")[:80],
+                         "display": display, "ranked": ranked, "labels": labels or ("none" if assets else "auto"),
+                         "places": places, "sources": sources[:20], "asOf": dataset.get("period") or None}, dataset)
 
     def flows_layer(self, dataset):
         lid = slug(dataset["id"] + "-flows", 80)
@@ -401,9 +417,9 @@ class LessonCompiler:
             links.append({"id": slug(f"{f['from']}-{f['to']}", 80), "from": f["from"], "to": f["to"],
                           "label": (f.get("label") or area_name(f["to"]))[:180], "detail": "", "value": f.get("value"),
                           "physical": False, "via": [], "directed": True})
-        return {"id": lid, "kind": "links", "title": dataset["title"][:180], "unit": dataset.get("unit", "")[:80],
-                "curved": True, "animated": True, "links": links, "sources": self._sources([dataset]),
-                "asOf": dataset.get("period") or None}
+        return own_note({"id": lid, "kind": "links", "title": dataset["title"][:180], "unit": dataset.get("unit", "")[:80],
+                         "curved": True, "animated": True, "links": links, "sources": self._sources([dataset]),
+                         "asOf": dataset.get("period") or None}, dataset)
 
     def shapes_layer(self, dataset, ids=None):
         chosen = [s for s in dataset["shapes"] if not ids or s["id"] in ids] or dataset["shapes"]

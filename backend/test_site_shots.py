@@ -15,7 +15,7 @@ from backend.datasets import DatasetStore, data_pack, register_tool_result
 from backend.patterns import LessonCompiler
 from backend.reference import site_ref
 from backend.teacher import apply_command
-from backend.test_live_agent import collect, live_scene, payload, step_events
+from backend.test_live_agent import KE_OUTPUT, collect, found, live_scene, payload, step_events
 from backend.test_network_scenes import EMPTY
 from backend.test_pen_moves import bit, move, para
 from backend.test_storyboard_pipeline import known_urls, mock_openai
@@ -271,28 +271,33 @@ def test_a_road_is_found_whole_by_its_number():
     assert "split_part(tags->>'ref', ';', 1)" in sql, "a numbered road is joined by its number, not its street names"
 
 
+# A wind farm the agent found (find_places), as OpenStreetMap answers.
+WIND = ("Lake Turkana Wind Power", 36.80, 2.50, "power/plant", "https://www.openstreetmap.org/way/21")
+
+
 def test_the_live_teacher_hears_the_view_of_each_paragraph(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     seen = []
-    national = live_scene("share", "concentration", ["ke-gdp"], "Nairobi makes a large share.", "overview")
+    national = live_scene("share", "concentration", ["ke-output"], "Nairobi makes a large share.", "overview")
     rounds = [
-        lambda body: step_events([("show_scene", national)]),
-        lambda body: step_events([("show_scene", live_scene("counties", "concentration", ["ke-gdp"], "Nairobi's county leads.",
+        lambda body: step_events([("add_data", KE_OUTPUT), ("show_scene", national)]),
+        lambda body: step_events([("show_scene", live_scene("counties", "concentration", ["ke-output"], "Nairobi's county leads.",
                                                             "focus", ["ke-nairobi"], ["ke-nairobi"]))]),
-        lambda body: step_events([("show_scene", live_scene("wind", "places", ["ke-power-stations"], "Lake Turkana's wind farm.",
-                                                            "zoom", ["lake-turkana"], ["lake-turkana"]))]),
+        lambda body: step_events([("show_scene", live_scene("wind", "places", ["places"], "Lake Turkana's wind farm.",
+                                                            "zoom", ["lake-turkana-wind-power"], ["lake-turkana-wind-power"]))]),
         lambda body: step_events(text="That is the picture."),
     ]
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(mock_openai(rounds, seen))) as client:
             session = L.LiveSession(payload(), client, client)
+            found(session, WIND)
             runner = asyncio.create_task(session.run())
             await collect(session, "waiting")
             runner.cancel()
             await collect(session, "done")
     asyncio.run(run())
-    outputs = [json.loads(i["output"]) for i in seen[-1]["input"] if i.get("type") == "function_call_output"]
+    outputs = [json.loads(i["output"]) for i in seen[-1]["input"] if i.get("type") == "function_call_output"][1:]
     first, second, third = outputs
     assert first["views"] == ["the whole country (Kenya)"] and "hint" not in first
     # A county coloured by a figure is still an overview: two in a row and the teacher is sent to the real things.
@@ -307,12 +312,13 @@ def test_an_early_question_is_sent_on_to_a_real_place_once(monkeypatch):
 
     def session_events(scene):
         seen = []
-        rounds = [lambda body: step_events([("show_scene", scene)]), lambda body: step_events([ask]),
+        rounds = [lambda body: step_events([("add_data", KE_OUTPUT), ("show_scene", scene)]), lambda body: step_events([ask]),
                   lambda body: step_events([ask])]
 
         async def run():
             async with httpx.AsyncClient(transport=httpx.MockTransport(mock_openai(rounds, seen))) as client:
                 session = L.LiveSession(payload(), client, client)
+                found(session, WIND)
                 runner = asyncio.create_task(session.run())
                 events = await collect(session, "waiting")
                 runner.cancel()
@@ -320,9 +326,9 @@ def test_an_early_question_is_sent_on_to_a_real_place_once(monkeypatch):
                 return events
         return asyncio.run(run()), seen
 
-    events, seen = session_events(live_scene("share", "concentration", ["ke-gdp"], "Nairobi makes a large share.", "overview"))
+    events, seen = session_events(live_scene("share", "concentration", ["ke-output"], "Nairobi makes a large share.", "overview"))
     held = [json.loads(i["output"]) for i in seen[2]["input"] if i.get("type") == "function_call_output"][-1]
     assert held["error"] == L.ASK_HELD and len(seen) == 3 and [e["type"] for e in events].count("ask") == 1
-    events, seen = session_events(live_scene("wind", "places", ["ke-power-stations"], "Lake Turkana's wind farm.", "zoom",
-                                             ["lake-turkana"], ["lake-turkana"]))
+    events, seen = session_events(live_scene("wind", "places", ["places"], "Lake Turkana's wind farm.", "zoom",
+                                             ["lake-turkana-wind-power"], ["lake-turkana-wind-power"]))
     assert len(seen) == 2 and any(e["type"] == "ask" for e in events), "it went to a real site: the question stands"

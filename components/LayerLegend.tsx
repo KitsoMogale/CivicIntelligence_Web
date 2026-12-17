@@ -632,7 +632,12 @@ export default function LayerLegend() {
                   inStep &&
                   (layer.asOf || layer.sources.length > 0) && (
                     <small className="legend-source">
-                      {layer.asOf && <>{layer.asOf} · </>}
+                      {layer.asOf && (
+                        <>
+                          {layer.asOf}
+                          {layer.sources.length > 0 && " · "}
+                        </>
+                      )}
                       {layer.sources.slice(0, 2).map((s, i) => (
                         <a
                           key={s.url}

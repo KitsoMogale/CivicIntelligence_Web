@@ -1,7 +1,8 @@
 """Write scripts/fixtures/live-session.ndjson: the events of a live lesson for the browser test.
 
-The real live session (backend/live_agent.py) runs with a scripted model instead of OpenAI: a short remark, two
-scenes from South Africa's bundled data (GDP by province, the largest power stations) and a question with options.
+The real live session (backend/live_agent.py) runs with a scripted model instead of OpenAI. Like the real agent it is
+given no data: it adds its own figures (output by province) and shows them in one step, answers the learner in one
+sentence, finds two power stations (OpenStreetMap's answers are stood in for here), shows them, and asks where next.
 The scenes go through the real scene compiler and canvas checks. No AI is called and nothing is fetched.
 Run from the project root:  backend/.venv/Scripts/python.exe scripts/make-live-fixture.py
 """
@@ -44,26 +45,51 @@ def step(calls=(), text=""):
     return "".join("data: " + json.dumps(e) + "\n\n" for e in events)
 
 
+SHARES = {"id": "output-share", "kind": "regions", "title": "Share of national output by province", "unit": "%",
+          "year": "2023", "earlier": [], "flows": [], "source_urls": [],
+          "values": [{"name": n, "value": v} for n, v in (
+              ("Gauteng", 33.2), ("KwaZulu-Natal", 16.0), ("Western Cape", 13.9), ("Eastern Cape", 7.6), ("Mpumalanga", 7.4),
+              ("Limpopo", 7.2), ("North West", 6.0), ("Free State", 5.0), ("Northern Cape", 2.1))]}
 STEPS = [
-    step([("show_scene", scene("where", "Where the money is made", "Gauteng's outsized share", "concentration", ["za-gdp"], [
-        ("Most of South Africa's output is made in one small province: Gauteng, home to Johannesburg and Pretoria.",
-         "top", []),
-        ("KwaZulu-Natal and the Western Cape follow, each with a port city: Durban and Cape Town.", "focus",
-         ["za-kwazulu-natal", "za-western-cape"])], ["za-gauteng"]))],
-         text="I'll start with where South Africa's output is made, then what powers it."),
-    step([("show_scene", scene("power", "What powers it", "Coal power on the Highveld", "places", ["za-power-stations"], [
+    step([("add_data", SHARES),
+          ("show_scene", scene("where", "Where the money is made", "Gauteng's outsized share", "concentration", ["output-share"], [
+              ("Most of South Africa's output is made in one small province: Gauteng, home to Johannesburg and Pretoria.",
+               "top", []),
+              ("KwaZulu-Natal and the Western Cape follow, each with a port city: Durban and Cape Town.", "focus",
+               ["za-kwazulu-natal", "za-western-cape"])], ["za-gauteng"]))]),
+    step([("find_places", {"queries": [{"query": "Kendal Power Station", "country": "ZA"},
+                                       {"query": "Majuba Power Station", "country": "ZA"}]})],
+         text="Good question: Johannesburg grew on gold, and the money stayed. First, what keeps it running."),
+    step([("show_scene", scene("power", "What powers it", "Coal power on the Highveld", "places", ["places"], [
         ("Most of the country's electricity comes from large coal power stations east of Johannesburg.", "overview", []),
         ("Kendal and Majuba are among the biggest, each above 4,000 megawatts.", "focus",
          ["kendal-power-station", "majuba-power-station"])], ["kendal-power-station"]))]),
     step([("ask_user", {"question": "Where next?", "options": ["Why Gauteng is so rich", "Load-shedding and growth",
                                                                 "That's enough"]})]),
 ]
+# OpenStreetMap's answers for the two power stations: their points, and their sites' outlines.
+PLANTS = {"Kendal Power Station": (1001, 28.9695, -26.0890), "Majuba Power Station": (1002, 29.7710, -27.1000)}
+
+
+def nominatim(request):
+    if request.url.path.endswith("/lookup"):
+        return httpx.Response(200, json=[
+            {"osm_type": "way", "osm_id": osm, "geojson": {"type": "Polygon", "coordinates": [[
+                [lon - 0.01, lat - 0.007], [lon + 0.01, lat - 0.007], [lon + 0.01, lat + 0.007], [lon - 0.01, lat + 0.007],
+                [lon - 0.01, lat - 0.007]]]}} for osm, lon, lat in PLANTS.values()])
+    name = request.url.params["q"]
+    osm, lon, lat = PLANTS[name]
+    return httpx.Response(200, json=[{"osm_type": "way", "osm_id": osm, "lon": str(lon), "lat": str(lat),
+                                      "display_name": name + ", Mpumalanga, South Africa", "category": "power", "type": "plant",
+                                      "addresstype": "power", "boundingbox": [str(lat - 0.007), str(lat + 0.007),
+                                                                              str(lon - 0.01), str(lon + 0.01)]}])
 
 
 async def main():
     os.environ.setdefault("OPENAI_API_KEY", "fixture")
     replies = iter(STEPS)
-    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=next(replies)))
+    transport = httpx.MockTransport(lambda request: nominatim(request) if request.url.host.startswith("nominatim")
+                                    else httpx.Response(200, content=next(replies)))
     payload = {"message": "Explain South Africa's GDP", "history": [], "context": {"country": "ZA"},
                "canvas": copy.deepcopy(EMPTY)}
     async with httpx.AsyncClient(transport=transport) as client:

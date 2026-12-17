@@ -11,7 +11,11 @@ export type LiveEvent =
   | { type: "waiting" }
   | { type: "delta"; text: string }
   | { type: "step"; tool: string; label: string }
-  | { type: "lesson"; commands: unknown[]; live?: { scene: number; id: string } }
+  | {
+      type: "lesson";
+      commands: unknown[];
+      live?: { scene: number; id: string; title?: string };
+    }
   | { type: "ask"; question: string; options: string[] }
   | { type: "stopped" }
   | { type: "error"; message: string; recoverable?: boolean }

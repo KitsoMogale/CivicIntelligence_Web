@@ -11,6 +11,7 @@ import {
   lessonCameraBounds,
   lessonCameraKey,
   lessonCameraPadding,
+  LABEL_ROOM,
   OVERVIEW_ROOM,
 } from "../lib/lesson-camera";
 import { useTeaching } from "../lib/teaching-store";
@@ -136,18 +137,25 @@ test("camera fits a local site and small country without a forced wide span", ()
   assert.equal(region.maxZoom, 11.5);
   const small = lessonCameraBounds([0, 0, 0.04, 0.03], "country");
   assert.deepEqual(small.bounds, [0, 0, 0.04, 0.03]);
+  // A small screen keeps 180 px for the subject, even if the panel covers part of it.
   const padding = lessonCameraPadding(390, 500, 350);
   assert.ok(500 - padding.top - padding.bottom >= 180);
-  // On a laptop screen the reading panel's full height is kept clear.
+  // On a laptop screen the reading panel's full height is kept clear, with room
+  // above it for the bubbles and labels of the places just above it.
   const tall = lessonCameraPadding(1440, 900, 460);
-  assert.equal(tall.bottom, 488);
-  assert.ok(900 - tall.top - tall.bottom >= 300);
-  // A headline figure across the top pushes the subject below it; the map keeps its third.
+  assert.equal(tall.bottom, 460 + LABEL_ROOM);
+  assert.ok(LABEL_ROOM >= 40);
+  // A long paragraph makes the panel tall: the subject gets smaller, not hidden.
+  const long = lessonCameraPadding(1060, 826, 482);
+  assert.equal(long.bottom, 482 + LABEL_ROOM);
+  assert.ok(826 - long.top - long.bottom >= 180);
+  // A headline figure across the top pushes the subject below it, still above the panel.
   const figure = lessonCameraPadding(1440, 827, 460, true);
   assert.ok(
     figure.top >= 130 && figure.top > lessonCameraPadding(1440, 827, 460).top,
   );
-  assert.ok(827 - figure.top - figure.bottom >= 827 / 3 - 1);
+  assert.ok(827 - figure.top - figure.bottom >= 180);
+  assert.ok(figure.bottom >= 460 + 28);
   // A close view keeps the subject clear of the overview map: 146 px wide,
   // 12 px from the right edge, with room beside it for labels and cards.
   const close = lessonCameraPadding(1020, 826, 352, false, true);

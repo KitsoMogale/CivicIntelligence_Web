@@ -2142,6 +2142,12 @@ export default function LearnMap() {
       // Places: icons, dots, bubbles sized by value, or a heat glow.
       const places: Feature[] = [],
         heat: Feature[] = [];
+      // While the lesson points at some of the places, the rest fade back and drop their labels, so a map with
+      // many places still reads one point at a time (a hover does not fade them).
+      const taught = emphasisIds(doc);
+      const pointedAt = shown.some(
+        (l) => l.kind === "places" && l.places.some((p) => taught.has(p.id)),
+      );
       for (const l of shown) {
         if (l.kind !== "places") continue;
         drawingLayer = l;
@@ -2161,7 +2167,8 @@ export default function LearnMap() {
         const rankOf = new Map(order.map((p, i) => [p.id, i + 1]));
         for (const p of visible) {
           const chosen = isSelected(l.id, p.id),
-            lit = emphasis.has(p.id);
+            lit = emphasis.has(p.id),
+            faded = pointedAt && !lit && !chosen;
           const valueText =
             p.value !== null
               ? (p.approximate ? "≈ " : "") +
@@ -2237,13 +2244,14 @@ export default function LearnMap() {
               approximate: p.precision === "approximate",
               // A planned or disused feature is faded; one being built is ringed in amber.
               opacity:
-                l.display === "bubbles"
+                (faded ? 0.3 : 1) *
+                (l.display === "bubbles"
                   ? 0.6
                   : p.status === "planned"
                     ? 0.5
                     : p.status === "disused"
                       ? 0.7
-                      : 0.95,
+                      : 0.95),
               stroke: chosen
                 ? "#ffffff"
                 : lit
@@ -2263,7 +2271,7 @@ export default function LearnMap() {
               rankColor: dark ? "#0b1514" : "#ffffff",
             },
           });
-          if (l.labels !== "none" || lit || chosen)
+          if ((l.labels !== "none" && !faded) || lit || chosen)
             label(
               [p.longitude, p.latitude],
               (rank ? rank + ". " : "") +

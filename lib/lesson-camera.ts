@@ -23,12 +23,17 @@ export function lessonCameraKey(doc: TeachingDocument) {
  * cards of the places at the edge of the view. */
 export const OVERVIEW_ROOM = 200;
 
+/** Room above the reading panel for what hangs below a place's point: the lower
+ * half of its bubble and its label. */
+export const LABEL_ROOM = 48;
+
 /** Keep what the scene is about clear of the reading panel, which reaches
- * `tourReach` px up from the bottom edge, with room for the labels of the places
- * just above it; but leave at least a third of the screen (and 180 px) for the
- * map on small screens. A part with a headline figure keeps its subject below
- * the figure, which sits across the top. Close views also keep it clear of the
- * overview map. */
+ * `tourReach` px up from the bottom edge, with room for the bubbles and labels of
+ * the places just above it, however tall the panel grows: a small subject the
+ * learner can see beats a larger one behind the text. Only a screen too small
+ * to leave 180 px above the panel puts part of the subject behind it. A part
+ * with a headline figure keeps its subject below the figure, which sits across
+ * the top. Close views also keep it clear of the overview map. */
 export function lessonCameraPadding(
   width: number,
   height: number,
@@ -43,7 +48,7 @@ export function lessonCameraPadding(
     top,
     bottom: Math.max(
       0,
-      Math.min(tourReach + 28, height - top - Math.max(180, height / 3)),
+      Math.min(tourReach + LABEL_ROOM, height - top - 180),
     ),
     left: width > 900 ? Math.min(290, width * 0.25) : 28,
     right: overview ? Math.min(OVERVIEW_ROOM, width / 4) : 28,

@@ -154,6 +154,8 @@ export default function Assistant({
     }
   });
   const liveId = useRef<string | null>(null),
+    /** Scenes the live AI has shown in this session: the panel says what is coming next. */
+    liveScenes = useRef(0),
     liveController = useRef<AbortController | null>(null),
     [liveOpen, setLiveOpen] = useState(false);
   // The learner's own clicks on the map (not the lesson's selections) reach a live lesson's AI.
@@ -278,30 +280,40 @@ export default function Assistant({
       return [...m.slice(0, -1), change(last)];
     });
   }
+  /** What the learner is told while the live AI works: that the lesson, or its next part, is coming (not its every
+   * search and lookup). */
+  function liveStatus() {
+    return liveScenes.current
+      ? "Preparing the next part…"
+      : "Preparing the lesson…";
+  }
   function onLive(event: LiveEvent) {
-    if (event.type === "session") liveId.current = event.id;
-    else if (event.type === "working") {
+    if (event.type === "session") {
+      liveId.current = event.id;
+      liveScenes.current = 0;
+    } else if (event.type === "working" || event.type === "step") {
+      // The reply under the learner's last message opens at once, with its status line.
       setBusy(true);
-      setProgress("Thinking…");
+      setProgress(liveStatus());
+      updateLive((v) => v);
     } else if (event.type === "waiting") setBusy(false);
     else if (event.type === "delta")
       updateLive((v) => ({ ...v, content: v.content + event.text }));
-    else if (event.type === "step") {
-      setProgress(event.label);
-      updateLive((v) =>
-        v.steps?.at(-1) === event.label
-          ? v
-          : { ...v, steps: [...(v.steps ?? []), event.label] },
-      );
-    } else if (event.type === "lesson")
+    else if (event.type === "lesson") {
+      liveScenes.current += 1;
+      setProgress(liveStatus());
+      // The panel lists the scenes as they arrive, like the chapters of a video.
       updateLive((v) => ({
         ...v,
         commandCount: (v.commandCount ?? 0) + event.commands.length,
         steps: [
           ...(v.steps ?? []),
-          "Scene " + ((event.live?.scene ?? 0) + 1) + " on the map",
+          "Scene " +
+            ((event.live?.scene ?? 0) + 1) +
+            (event.live?.title ? " · " + event.live.title : ""),
         ],
       }));
+    }
     else if (event.type === "ask")
       updateLive((v) => ({
         ...v,
@@ -805,20 +817,30 @@ export default function Assistant({
                         ) : (
                           m.content
                         )
-                      ) : !m.error && busy && i === messages.length - 1 ? (
+                      ) : !m.error &&
+                        !m.steps &&
+                        busy &&
+                        i === messages.length - 1 ? (
                         <span className="thinking">
-                          <LoaderCircle size={14} />{" "}
-                          {m.steps?.length ? "Working…" : progress}
+                          <LoaderCircle size={14} /> {progress}
                         </span>
                       ) : null}
                     </div>
                     {!!m.steps?.length && (
-                      <ol className="live-steps" aria-label="What the AI did">
+                      <ol className="live-steps" aria-label="Scenes on the map">
                         {m.steps.slice(-8).map((step, n) => (
                           <li key={n}>{step}</li>
                         ))}
                       </ol>
                     )}
+                    {m.steps &&
+                      !m.error &&
+                      busy &&
+                      i === messages.length - 1 && (
+                        <span className="thinking live-status">
+                          <LoaderCircle size={14} /> {progress}
+                        </span>
+                      )}
                     {m.ask && i === messages.length - 1 && (
                       <div className="followups" aria-label={m.ask.question}>
                         <span>{m.ask.question}</span>

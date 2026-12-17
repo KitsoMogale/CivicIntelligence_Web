@@ -5144,13 +5144,13 @@ button.link {
     transform: translateY(6px);
   }
 }
-/* Paragraphs already read shrink to two lines (hover or focus shows them in full), so the
+/* Paragraphs already read shrink to one line (hover or focus shows them in full), so the
    reading panel stays small and the map keeps its space. */
 .tour-beats li.done .beat-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   overflow: hidden;
 }
 .tour-beats li.done button:hover .beat-text,
@@ -5214,7 +5214,11 @@ button.link {
   }
 }
 
-/* Live lessons: the AI's steps as they happen, and the switch in the composer. */
+/* Live lessons: the scenes as they arrive, a quiet line while the next part is prepared, and the switch in the composer. */
+.live-status {
+  margin-top: 6px;
+  font-size: 12px;
+}
 .live-steps {
   margin: 6px 0 0;
   padding: 0 0 0 14px;
