@@ -40,7 +40,7 @@ DISCLAIMER = re.compile(r"\s*(?:\((?:schematic|illustrative|indicative)[^)]*\)|[
                         r"(?:schematic|illustrative|indicative|not (?:a|an|the)\b[^;,.]*?\b(?:route|pipeline|pipe|tunnel|line|"
                         r"boundary|border|path|map)s?\b).*)$", re.I)
 # What a paragraph can do on the map, up to three at a time, after its cue (see compile).
-SHOT_MOVES = ("wide", "medium", "close", "relief")
+SHOT_MOVES = ("wide", "medium", "close", "detail", "relief")
 MARK_MOVES = ("label", "region", "circle", "arrow", "measure", "size", "cross", "pulse", "underline", "bracket", "pointer")
 MOVES = [*SHOT_MOVES, "show", "trace", "travel", "spotlight", *MARK_MOVES, "within", "nearest", "side_by_side"]
 # The browser takes at most 12 actions in a paragraph and 40 in a bit. A paragraph's moves stop at 8 actions, leaving
@@ -92,6 +92,28 @@ def km_to_lines(point, lines):
             t = max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
             best = min(best, math.hypot(ax + t * dx, ay + t * dy))
     return best
+
+
+def span_km(geometry):
+    """The width or height of a geometry in km, whichever is larger."""
+    points = []
+
+    def walk(c):
+        if c and isinstance(c[0], (int, float)):
+            points.append(c)
+        else:
+            for x in c or []:
+                walk(x)
+    walk((geometry or {}).get("coordinates"))
+    if not points:
+        return 0.0
+    lat = sum(p[1] for p in points) / len(points)
+    return max((max(p[0] for p in points) - min(p[0] for p in points)) * 111.32 * math.cos(math.radians(lat)),
+               (max(p[1] for p in points) - min(p[1] for p in points)) * 110.57)
+
+
+# A mapped outline smaller than this fills a detail shot (a building, a works); a larger one is framed whole.
+SITE_KM = 0.8
 
 
 def km_text(km):
@@ -631,6 +653,49 @@ class LessonCompiler:
             wanted = [t for t in wanted if t not in found]
         return layers
 
+    def footprints(self):
+        """Found places whose real outline (or stretch of line) research mapped, by place ID: {ref, shape}."""
+        out = {}
+        for d in self.store.items.values():
+            for view in feature_views(d):
+                if view["kind"] == "places":
+                    for i in view.get("items") or []:
+                        fp = i.get("footprint")
+                        if isinstance(fp, dict) and fp.get("ref") in self.shapes:
+                            out.setdefault(i["id"], fp)
+        return out
+
+    def sites_layer(self, sites, place_lookup):
+        """The mapped outlines of the found places a bit shows (a building, a works, a port, a stretch of road), so the map
+        shows the real thing up close; returns (layer, {place ID: outline ID}) or (None, {})."""
+        shapes, site_of = [], {}
+        for pid, fp in sites.items():
+            stored = self.shapes.get(fp["ref"])
+            geometry = stored.get("geometry") if isinstance(stored, dict) and "geometry" in stored else stored
+            if not isinstance(geometry, dict) or not geometry.get("coordinates"):
+                continue
+            oid = slug(pid[:74] + "-site", 80)
+            place = place_lookup[pid]
+            shapes.append({"id": oid, "label": place["label"][:180], "value": None, "ref": fp["ref"], "geometry": geometry,
+                           "detail": ("Its line as mapped in OpenStreetMap." if "Line" in geometry["type"]
+                                      else "Its outline as mapped in OpenStreetMap.")})
+            site_of[pid] = oid
+        if not shapes:
+            return None, {}
+        key = hashlib.sha1("|".join(sorted(site_of.values())).encode()).hexdigest()[:6]
+        sources, seen = [], set()
+        for pid in site_of:
+            url = place_lookup[pid]["sourceUrl"]
+            if url not in seen:
+                seen.add(url)
+                sources.append({"title": "Location · " + place_lookup[pid]["label"][:200], "url": url, "date": None})
+        # A bright, glowing edge around the real thing, with no wash over it, so a satellite or street view still shows
+        # the building or works inside; the place's own marker carries its name.
+        layer = {"id": f"sites-{key}", "kind": "shapes", "title": "As mapped: the real outlines", "unit": "", "style": "outline",
+                 "labels": "none", "options": {"emphasis": "glow"}, "color": "amber", "shapes": shapes,
+                 "sources": sources[:20], "asOf": None}
+        return layer, site_of
+
     def pen(self, drawings, sid, resolve):
         """The bit's own drawings as illustrative layers: lines and arrows (links), areas, circles, distance rings and
         bands along a line (zones). Each is anchored on things the map can find, never on coordinates.
@@ -797,6 +862,7 @@ class LessonCompiler:
         flows = [d for d in datasets if d["kind"] == "flows"]
         shapes = [d for d in views if d["kind"] == "shapes"]
         series = [d for d in datasets if d["kind"] == "series"]
+        grids = [d for d in datasets if d["kind"] == "grid"]
         commands, layers, reveal_later = [], [], []
         if pattern == "change" and not any(d.get("frames") for d in numeric):
             dated = [d["id"] for d in self.store.items.values() if d.get("frames")][:6]
@@ -812,6 +878,11 @@ class LessonCompiler:
         comparison = None
         year = ""
         base_basemap = scene.get("basemap") if scene.get("basemap") in BASEMAPS and scene.get("basemap") != "auto" else None
+
+        def up_close(default):
+            """The base map for a close look at a physical site: the scene's own if it shows the ground (satellite) or the
+            streets (detailed); a terrain or plain data map shows neither the building nor the pit, so it gives way."""
+            return base_basemap if base_basemap in ("satellite", "detailed") else default
 
         # ---- the map layers for this pattern
         if pattern == "contrast" and len(numeric) >= 2:
@@ -844,6 +915,13 @@ class LessonCompiler:
                 year = (scene.get("years") or [frames[0]])[0] if (scene.get("years") or [None])[0] in frames else frames[0]
                 if year == frames[-1]:
                     year = ""
+        for d in grids:
+            # A population grid lies under everything else drawn: the browser loads its cells from WorldPop.
+            layer = {**d["grid"], "id": slug(d["id"], 80), "kind": "grid", "title": d["title"][:120],
+                     "options": {"opacity": 0.75}, "sources": self._sources([d]) or d["grid"]["sources"],
+                     "asOf": str(d["grid"]["year"])}
+            commands += self._emit("layer", layer)
+            layers.append(layer["id"])
         cues_used = {b.get("cue") for b in scene.get("beats") or [] if isinstance(b, dict)}
         for d in places:
             display = "icons" if d.get("features") or pattern in ("value_chain", "zoom_in", "route", "network") else None
@@ -901,7 +979,29 @@ class LessonCompiler:
         place_lookup = {p["id"]: p for lid in layers + reveal_later for p in self.layers.get(lid, {}).get("places", [])}
         shape_list = [s["id"] for lid in layers for s in self.layers.get(lid, {}).get("shapes", [])]
         shape_ids = set(shape_list)
-        drawn = list(place_lookup)[:30] + shape_list[:30]
+        drawn = list(place_lookup)[:30] + shape_list[:30] + [lid for lid in layers if self.layers.get(lid, {}).get("kind") == "grid"]
+
+        # ---- the real thing: a found building, works, port, plant or stretch of road the bit shows is drawn by its mapped
+        # outline or line, and every shot of it frames that outline instead of guessing a distance around a point
+        beats_in = [b for b in scene.get("beats") or [] if isinstance(b, dict)]
+        pointed = list(dict.fromkeys(
+            [*focus, *[t for b in beats_in for t in b.get("targets") or []],
+             *[t for b in beats_in for m in b.get("moves") or [] if isinstance(m, dict) for t in [*(m.get("targets") or []), m.get("to")]],
+             *[b["card"].get("anchor") for b in beats_in if isinstance(b.get("card"), dict)],
+             *[t for d in scene.get("drawings") or [] if isinstance(d, dict) for t in d.get("through") or []]]))
+        mapped = self.footprints()
+        sites = {}
+        for pid in [*[p for p in pointed if p in place_lookup], *place_lookup]:
+            if pid in mapped and pid not in sites and len(sites) < 12:
+                sites[pid] = mapped[pid]
+        sites_layer, site_of = self.sites_layer(sites, place_lookup) if sites else (None, {})
+        if sites_layer:
+            commands += self._emit("layer", sites_layer)
+            layers.append(sites_layer["id"])
+            shape_ids |= set(site_of.values())
+            valid_targets |= set(site_of.values())
+        outline_km = {pid: span_km(next(s["geometry"] for s in sites_layer["shapes"] if s["id"] == oid))
+                      for pid, oid in site_of.items()}
 
         def resolve(ref):
             """The map's ID for something the bit points at, or None when the map cannot find it."""
@@ -928,11 +1028,21 @@ class LessonCompiler:
                 follows.setdefault(line["layer"], []).append(entry["layer"])
                 if line["layer"] in first:
                     first.setdefault(entry["layer"], first[line["layer"]])
+        # The outlines appear with their places: when every outlined place waits for a later paragraph, so do they.
+        if sites_layer:
+            held = lambda lid: {p["id"] for p in self.layers.get(lid, {}).get("places", [])} & site_of.keys()  # noqa: E731
+            for lid in reveal_later:
+                if held(lid):
+                    follows.setdefault(lid, []).append(sites_layer["id"])
+            if not any(held(lid) for lid in layers):
+                layers.remove(sites_layer["id"])
+                reveal_later.append(sites_layer["id"])
         pen_later = []
         for layer in pen_layers:
             commands += self._emit("layer", layer)
             (pen_later if first.get(layer["id"], 0) > 0 else layers).append(layer["id"])
-        shape_geometry = {s["id"]: s["geometry"] for lid in layers for s in self.layers.get(lid, {}).get("shapes", [])}
+        shape_geometry = {s["id"]: s["geometry"] for lid in [*layers, *([sites_layer["id"]] if sites_layer else [])]
+                          for s in self.layers.get(lid, {}).get("shapes", [])}
 
         def where(ref):
             """Where something is, as lines of (longitude, latitude) points (a place is a line of one point), for
@@ -1069,8 +1179,22 @@ class LessonCompiler:
                     elif do == "close":
                         local = close_up(framed)
                         cam = camera(framed, scale="local" if local else "region", pitch=45 if local else 30,
-                                     bearing=-18 if local else -10, basemap=base_basemap or ("satellite" if local else "keep"),
+                                     bearing=-18 if local else -10, basemap=up_close("satellite") if local else base_basemap or "keep",
                                      duration=2400)
+                    elif do == "detail":
+                        # The thing itself fills the view, tilted: a building, a works, a station, a stretch of road. Its
+                        # mapped outline frames it; without one, the closest street view around its point.
+                        physical = close_up(framed)
+                        whole = physical and all(t in site_of or t in shape_ids for t in framed)
+                        if not physical:
+                            self.warnings.append(f"{sid}: a detail shot is for a building, works or site; "
+                                                 f"{', '.join(name_of(t) for t in framed[:3])[:120]} stands for a city or area, so it is shown whole")
+                        elif not whole:
+                            self.warnings.append(f"{sid}: no outline is mapped for {', '.join(name_of(t) for t in framed if t not in site_of and t not in shape_ids)[:120]}; "
+                                                 "its detail shot shows the streets around its point")
+                        cam = camera(framed, scale="site" if whole else "local" if physical else "region",
+                                     pitch=55 if physical else 30, bearing=-28 if physical else -10,
+                                     basemap=up_close("satellite") if physical else base_basemap or "keep", duration=2800)
                     else:
                         cam = camera(framed, scale="region", pitch=58, bearing=-24, basemap="terrain", duration=2600)
                     out.append(action("map.navigate", {"camera": cam}, trigger))
@@ -1184,11 +1308,18 @@ class LessonCompiler:
             elif cue in ("focus", "zoom"):
                 chosen = targets or focus or (([ordered[0][0]] if ordered else []))
                 if chosen:
-                    local = (cue == "zoom" or pattern == "zoom_in") and close_up(chosen)
-                    ids.append(action("map.navigate", {"camera": camera(chosen, scale="local" if local else "region",
-                                                                         pitch=45 if local else 0, bearing=-18 if local else 0,
-                                                                         basemap=base_basemap or ("satellite" if local else "keep"),
-                                                                         duration=2200)}, trigger))
+                    physical = close_up(chosen)
+                    if physical and (cue == "zoom" or pattern == "zoom_in"):
+                        # Fly close: a small mapped outline (a building, a works) fills the view; a larger site is framed whole.
+                        small = all(t in site_of and outline_km.get(t, SITE_KM + 1) <= SITE_KM for t in chosen)
+                        cam = camera(chosen, scale="site" if small else "local", pitch=50 if small else 45,
+                                     bearing=-24 if small else -18, basemap=up_close("satellite"), duration=2200)
+                    elif physical:
+                        # Focus on a works, a station or a port goes to it at its own size, not to the region around it.
+                        cam = camera(chosen, scale="local", basemap=up_close("detailed"), duration=2200)
+                    else:
+                        cam = camera(chosen, scale="region", basemap=base_basemap or "keep", duration=2200)
+                    ids.append(action("map.navigate", {"camera": cam}, trigger))
                     ids.append(action("map.teach.spotlight", {"targets": chosen[:12]}, trigger))
                     ids.append(action("map.teach.highlight", {"targets": chosen[:40], "componentId": None}, trigger))
             elif cue in ("top", "bottom") and ordered:
@@ -1319,6 +1450,17 @@ class LessonCompiler:
             beats.append({"text": clip(beat["text"], 800), "actions": ids, "durationMs": beat_duration(beat["text"])})
         if not kept:
             self._default_motion(pattern, beats, actions, action, scene, focus, layers, main, place_lookup, valid_targets)
+        if site_of:
+            # A shot of a found building, works or port frames its mapped outline; spotlight and emphasis light it too.
+            for a in actions:
+                if a["operation"] == "map.navigate":
+                    a["args"]["camera"] = {**a["args"]["camera"],
+                                           "targets": list(dict.fromkeys(site_of.get(t, t) for t in a["args"]["camera"]["targets"]))[:40]}
+                elif a["operation"] in ("map.teach.spotlight", "map.teach.highlight") and not a["args"].get("componentId"):
+                    lit = a["args"]["targets"]
+                    a["args"]["targets"] = list(dict.fromkeys([*lit, *[site_of[t] for t in lit if t in site_of]]))[
+                        :12 if a["operation"] == "map.teach.spotlight" else 40]
+            base_camera = {**base_camera, "targets": list(dict.fromkeys(site_of.get(t, t) for t in base_camera["targets"]))[:40]}
         # Layers waiting for a cue or a move that never came are shown with the first beat.
         unrevealed = [l for l in reveal_later + pen_later if l not in revealed]
         if unrevealed:
@@ -1380,6 +1522,9 @@ class LessonCompiler:
                 "points": section["points"], "recap": False, "layers": layers[:24], "focus": section["scene"]["highlights"],
                 "fit": base_camera["targets"], "panel": section["scene"]["panelId"], "callouts": [], "spotlight": section["scene"]["spotlight"],
                 "marks": [], "basemap": base_camera["basemap"], "scale": base_camera["scale"], "view": "flat",
+                # A close look at a city on the detailed map raises its buildings where heights are mapped.
+                **({"buildings": True} if any(a["operation"] == "map.navigate" and a["args"]["camera"]["scale"] in ("site", "local")
+                                              and a["args"]["camera"]["basemap"] == "detailed" for a in actions) else {}),
                 "baseLabels": "few" if pattern in DATA_PATTERNS else "full", "compare": comparison, "reveal": False,
                 "year": year, "task": None}
         canon_section(section, step)

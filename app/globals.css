@@ -5213,3 +5213,29 @@ button.link {
     font-size: 14.5px;
   }
 }
+
+/* Live lessons: the AI's steps as they happen, and the switch in the composer. */
+.live-steps {
+  margin: 6px 0 0;
+  padding: 0 0 0 14px;
+  list-style: none;
+  border-left: 2px solid rgba(233, 184, 114, 0.35);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9fb0a8;
+}
+.live-steps li:last-child {
+  color: #e9b872;
+}
+.live-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  font-size: 12px;
+  color: #c9d6cf;
+  cursor: pointer;
+}
+.live-toggle input {
+  accent-color: #e9b872;
+}

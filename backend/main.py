@@ -34,6 +34,8 @@ async def lifespan(application):
 app = FastAPI(title="Civic Intelligence Knowledge API", version="0.2.0", lifespan=lifespan)
 from backend.teacher import router as teacher_router
 app.include_router(teacher_router)
+from backend.live_agent import router as live_router
+app.include_router(live_router)
 @app.get("/map-boundaries/{country_code}")
 async def map_boundaries(country_code: str, request: Request):
     import secrets

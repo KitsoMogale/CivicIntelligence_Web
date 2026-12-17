@@ -239,6 +239,13 @@ _place_cache = {}
 _last_place = [0.0]
 # Nominatim's usage policy asks for an identifying User-Agent and at most one request per second.
 USER_AGENT = "CivicIntelligence-learning-app/0.2 (educational map; low volume)"
+# A found building, works, port, station or stretch of road comes with its mapped shape, so the map can go to the
+# thing itself. A city, district or boundary stands for something larger and stays a point; so does anything wider
+# than this many degrees (a region, not a site).
+SITE_SPAN = 0.5
+BROAD_TYPES = {"city", "town", "village", "hamlet", "suburb", "quarter", "neighbourhood", "city_district", "district", "county",
+               "state", "province", "region", "municipality", "country", "continent"}
+_footprint_cache = {}
 
 
 # Bundled national figures and biggest cities (scripts/build-country-facts.py).
@@ -333,13 +340,81 @@ async def find_place(query, country, client):
             "precision": "exact" if r.get("osm_type") == "node" and r.get("addresstype") not in ("city", "town", "village", "state", "county", "country") else "approximate",
             "source": {"title": "OpenStreetMap · " + r.get("display_name", query)[:200], "url": url, "date": None},
         })
+        if _site_like(r):
+            results[-1]["_osm"] = r["osm_type"][0].upper() + str(r["osm_id"])
     if not results:
         return {"results": [], "note": "Not found. Try another spelling, or leave this place off the map."}
     return {"results": results, "note": "Use sourceUrl = source.url and add the source to the layer."}
 
 
-async def find_places(queries, client):
-    """Look up several places in one call (OpenStreetMap allows one request per second)."""
+def _site_like(r):
+    """A search result whose mapped shape is the thing itself: a building, works, port, airport, park or stretch of road,
+    not a city, district or boundary, and not wider than a site."""
+    if r.get("osm_type") not in ("way", "relation") or not r.get("osm_id"):
+        return False
+    if (r.get("category") or r.get("class")) in ("boundary", "place") or r.get("addresstype") in BROAD_TYPES:
+        return False
+    try:
+        south, north, west, east = (float(x) for x in r.get("boundingbox") or [])
+    except (TypeError, ValueError):
+        return False
+    return max(north - south, east - west) <= SITE_SPAN
+
+
+def site_ref(url):
+    """The shape store's key for the mapped shape of a found place, from its OpenStreetMap link."""
+    parts = str(url or "").rstrip("/").split("/")
+    return f"site-{parts[-2]}-{parts[-1]}"[:120] if len(parts) >= 2 else ""
+
+
+def _span_km(geometry):
+    points = []
+
+    def walk(c):
+        if c and isinstance(c[0], (int, float)):
+            points.append(c)
+        else:
+            for x in c or []:
+                walk(x)
+    walk(geometry.get("coordinates"))
+    if not points:
+        return 0.0
+    import math
+    lat = sum(p[1] for p in points) / len(points)
+    wide = (max(p[0] for p in points) - min(p[0] for p in points)) * 111.32 * math.cos(math.radians(lat))
+    high = (max(p[1] for p in points) - min(p[1] for p in points)) * 110.57
+    return max(wide, high)
+
+
+async def _footprints(keys, client):
+    """The mapped shapes of site-like results by OpenStreetMap key ("W123"), in one request to Nominatim's lookup."""
+    from backend.shapes import simplify
+    missing = [k for k in dict.fromkeys(keys) if k not in _footprint_cache][:50]
+    if missing:
+        async with _place_lock:
+            wait = 1.05 - (time.monotonic() - _last_place[0])
+            if wait > 0:
+                await asyncio.sleep(wait)
+            response = await client.get("https://nominatim.openstreetmap.org/lookup", headers={"User-Agent": USER_AGENT}, timeout=20,
+                                        params={"osm_ids": ",".join(missing), "format": "jsonv2", "polygon_geojson": 1,
+                                                "polygon_threshold": 0.00001})
+            _last_place[0] = time.monotonic()
+        response.raise_for_status()
+        for r in response.json():
+            g = r.get("geojson") or {}
+            if r.get("osm_type") and g.get("type") in ("Polygon", "MultiPolygon", "LineString", "MultiLineString"):
+                _footprint_cache[r["osm_type"][0].upper() + str(r.get("osm_id"))] = simplify(g)
+        for k in missing:
+            _footprint_cache.setdefault(k, None)
+        while len(_footprint_cache) > 400:
+            _footprint_cache.pop(next(iter(_footprint_cache)))
+    return {k: _footprint_cache.get(k) for k in keys}
+
+
+async def find_places(queries, client, shapes=None):
+    """Look up several places in one call (OpenStreetMap allows one request per second). A found building, works, port or
+    stretch of road comes with its mapped outline or line (kept in `shapes`, by site_ref of its source), so lessons can
+    go to the thing itself."""
     results = []
     for q in list(queries or [])[:15]:
         query = (q or {}).get("query", "") if isinstance(q, dict) else str(q)
@@ -349,7 +424,21 @@ async def find_places(queries, client):
         except Exception:
             found = {"error": "The place finder did not respond for this place; leave it off the map."}
         results.append({"query": query, **found})
-    return {"places": results, "note": "Use each result's longitude, latitude and precision; set sourceUrl to its source.url and list that source on the layer. Skip places that were not found."}
+    firsts = [(p.get("results") or [None])[0] for p in results]
+    keys = [f["_osm"] for f in firsts if f and f.get("_osm")]
+    try:
+        mapped = await _footprints(keys, client) if keys and shapes is not None else {}
+    except Exception:
+        mapped = {}  # the points still stand
+    for place in results:
+        for r in place.get("results") or []:
+            geometry = mapped.get(r.pop("_osm", None))
+            if geometry and r is place["results"][0]:
+                shapes[site_ref(r["source"]["url"])] = {"geometry": geometry}
+                km = _span_km(geometry)
+                size = f"about {km:.1f} km" if km >= 0.95 else f"about {round(km * 1000, -1):.0f} m"
+                r["footprint"] = (f"line, {size} as mapped" if "Line" in geometry["type"] else f"outline, {size} across")
+    return {"places": results, "note": "Use each result's longitude, latitude and precision; set sourceUrl to its source.url and list that source on the layer. Skip places that were not found. A result with a footprint has its real outline or line mapped: a close or detail shot of it shows the thing itself."}
 
 
 # Readable area ids. Boundary ids are opaque hashes ("ke-area-3334e6…") that a

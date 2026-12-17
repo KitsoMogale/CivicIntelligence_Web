@@ -1191,6 +1191,11 @@ export default function LearnMap() {
       if (step?.task && hit?.properties?.id)
         store.answerTask(String(hit.properties.id));
       if (hit?.properties?.id && hit.properties.layer)
+        store.noteMapClick(
+          String(hit.properties.id),
+          String(hit.properties.tip ?? "").split(" · ")[0],
+        );
+      if (hit?.properties?.id && hit.properties.layer)
         store.apply([
           {
             type: "select",
@@ -1914,6 +1919,9 @@ export default function LearnMap() {
               fillable: !isLine && style === "fill",
               fill: color,
               opacity: dimOthers && !lit ? 0.12 : 0.3,
+              // The line is the shape itself (a route, a river, a site's outline): it reads clearly over any base
+              // map, while the fill stays light enough to show the ground beneath.
+              lineOpacity: dimOthers && !lit ? 0.3 : 0.92,
               line: color,
               lineWidth: (isLine ? 3.4 : 2) + (chosen || lit ? 1.4 : 0),
               dash: dashStyle(l.dash, "solid"),

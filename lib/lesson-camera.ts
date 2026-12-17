@@ -52,31 +52,36 @@ export function lessonCameraPadding(
 
 /** Fit geometry at its real extent; only points need a minimum surrounding area.
  * A regional view of a point shows its surroundings (about 25 km); a local view
- * goes close to a mapped site, but not to rooftop level. */
+ * goes close to a mapped site (about 1 km around a point); a site view fills the
+ * screen with one building or works (its mapped outline, or about 140 m). */
 export function lessonCameraBounds(
   input: Bounds,
-  scale: "auto" | "country" | "region" | "local" | "wide",
+  scale: "auto" | "country" | "region" | "local" | "site" | "wide",
 ) {
   const bounds: Bounds = [...input];
   // A wide shot shows a site in its region: at least about 300 km across.
   const minSpan =
-    scale === "local"
-      ? 0.01
-      : scale === "region"
-        ? 0.25
-        : scale === "wide"
-          ? 3
-          : 0.02;
-  const maxZoom =
-    scale === "local"
-      ? 15.5
-      : scale === "region"
-        ? 11.5
-        : scale === "country"
-          ? 11
+    scale === "site"
+      ? 0.0013
+      : scale === "local"
+        ? 0.01
+        : scale === "region"
+          ? 0.25
           : scale === "wide"
-            ? 8
-            : 14;
+            ? 3
+            : 0.02;
+  const maxZoom =
+    scale === "site"
+      ? 18
+      : scale === "local"
+        ? 15.5
+        : scale === "region"
+          ? 11.5
+          : scale === "country"
+            ? 11
+            : scale === "wide"
+              ? 8
+              : 14;
   for (const [lo, hi] of [
     [0, 2],
     [1, 3],

@@ -678,6 +678,12 @@ test("headline figures put a currency before the number and keep a price's cents
   assert.equal(headlineText(8.566, "Rbn"), "R" + one(8.566) + " bn");
   assert.equal(headlineText(450, "Rm"), "R" + one(450) + " m");
   assert.equal(headlineText(2.1, "US$bn"), "US$" + one(2.1) + " bn");
+  // A large figure carries its own scale: never "bn bn" or "m million".
+  assert.equal(headlineText(427184325997.3, "US$ bn"), "US$427.2 bn");
+  assert.equal(headlineText(25000, "US$ million"), "US$25 bn");
+  assert.equal(headlineText(62e6, "million people"), "62 m people");
+  assert.equal(headlineText(4.2e9, "US$ bn per year"), "US$4.2 bn per year");
+  assert.equal(headlineText(2.5e6, "m³"), "2.5 m m³");
   assert.equal(headlineText(3, "Rooms"), one(3) + " Rooms");
   // While a headline counts up, its decimals are those of the number it ends on.
   assert.equal(

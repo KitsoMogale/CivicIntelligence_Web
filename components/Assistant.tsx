@@ -58,6 +58,7 @@ import {
 } from "@/lib/teaching";
 import CitedText, { stripCitationTokens } from "./CitedText";
 import { splitFollowups } from "@/lib/followups";
+import { sendLive, startLive, type LiveEvent } from "@/lib/live-client";
 const SAVED = "civic-conversation-v1";
 /** The conversation lasts for this browser tab, so a refresh does not lose it. */
 function savedMessages(): Message[] {
@@ -78,7 +79,12 @@ type Message = {
   commandCount?: number;
   error?: boolean;
   errorMessage?: string;
+  /** A live lesson's steps as they happen: searches, finds, scenes drawn. */
+  steps?: string[];
+  /** A live lesson's question, with options to click. */
+  ask?: { question: string; options: string[] };
 };
+const LIVE = "civic-live-mode";
 /** Starting points drawn from the ten country learning topics. */
 /** Starting lessons, each built mainly on the map. */
 export function starterTopics(country: string, divisions = "regions") {
@@ -139,6 +145,27 @@ export default function Assistant({
     >("checking"),
     [tab, setTab] = useState<"assistant" | "details">("assistant");
   const question = useTeaching((t) => t.question);
+  // Live: the AI works in front of the learner, who can message, click or stop at any time.
+  const [live, setLive] = useState(() => {
+    try {
+      return localStorage.getItem(LIVE) === "on";
+    } catch {
+      return false;
+    }
+  });
+  const liveId = useRef<string | null>(null),
+    liveController = useRef<AbortController | null>(null),
+    [liveOpen, setLiveOpen] = useState(false);
+  // The learner's own clicks on the map (not the lesson's selections) reach a live lesson's AI.
+  const mapClick = useTeaching((t) => t.mapClick);
+  useEffect(() => {
+    if (!mapClick || !liveId.current) return;
+    const what = mapClick.label
+      ? `${mapClick.label} (${mapClick.id})`
+      : mapClick.id;
+    sendLive(liveId.current, { click: what.slice(0, 200) }).catch(() => {});
+  }, [mapClick]);
+  useEffect(() => () => liveController.current?.abort(), []);
   const skipDetailsFor = useRef<string | null>(null);
   const controller = useRef<AbortController | null>(null),
     conversation = useRef<HTMLDivElement>(null),
@@ -183,8 +210,155 @@ export default function Assistant({
     void send(question.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question, busy]);
+  /** The question with the map and lesson context the AI needs. */
+  function chatBody(
+    text: string,
+    past: { role: "user" | "assistant"; content: string }[],
+  ) {
+    const teaching = useTeaching.getState();
+    return {
+          message: text,
+          history: past,
+          canvas: teaching.document,
+          revision: teaching.revision,
+          canvasActive: teaching.active,
+          context: {
+            country: s.country.code,
+            countryName: s.country.name,
+            domain: s.domain,
+            mode: s.mode,
+            selectedEntity: learning ? null : s.selectedEntity,
+            visibleEntities: learning
+              ? []
+              : visibleEntityIds({
+                  countryCode: s.country.code,
+                  domain: s.domain,
+                  mode: s.mode,
+                  expanded: s.expanded,
+                  markerLayer: s.markerLayer,
+                  provinceLayer: s.provinceLayer,
+                  canvas: s,
+                }),
+            region: learning ? null : s.region,
+            camera: learning ? undefined : s.camera,
+            activeLayers: learning
+              ? []
+              : s.layers.filter((l) => l.visible).map((l) => l.id),
+            selectedLabel: learning ? null : (selected?.name ?? null),
+            depth: "deep",
+            learningMap: learning ? useTeaching.getState().mapRuntime : null,
+            learningScene: learning
+              ? {
+                  sectionId:
+                    teaching.document.tour.steps[teaching.document.tour.current]
+                      ?.id ?? null,
+                  actionCursor: teaching.actionCursor,
+                  checkpoint: teaching.checkpoint,
+                  branchDepth: useTeaching.getState().branches.length,
+                }
+              : undefined,
+          },
+        };
+  }
+  function pastMessages() {
+    return messages
+      .filter((m) => !m.error && m.content)
+      .slice(-12)
+      .map((m) => ({
+        role: m.role,
+        content: stripCitationTokens(m.content).slice(0, 12000),
+      }));
+  }
+  /** Change the newest AI message, starting one if the learner spoke last. */
+  function updateLive(change: (m: Message) => Message) {
+    setMessages((m) => {
+      const last = m[m.length - 1];
+      if (!last || last.role !== "assistant")
+        return [...m, change({ role: "assistant", content: "", steps: [] })];
+      return [...m.slice(0, -1), change(last)];
+    });
+  }
+  function onLive(event: LiveEvent) {
+    if (event.type === "session") liveId.current = event.id;
+    else if (event.type === "working") {
+      setBusy(true);
+      setProgress("Thinking…");
+    } else if (event.type === "waiting") setBusy(false);
+    else if (event.type === "delta")
+      updateLive((v) => ({ ...v, content: v.content + event.text }));
+    else if (event.type === "step") {
+      setProgress(event.label);
+      updateLive((v) =>
+        v.steps?.at(-1) === event.label
+          ? v
+          : { ...v, steps: [...(v.steps ?? []), event.label] },
+      );
+    } else if (event.type === "lesson")
+      updateLive((v) => ({
+        ...v,
+        commandCount: (v.commandCount ?? 0) + event.commands.length,
+        steps: [
+          ...(v.steps ?? []),
+          "Scene " + ((event.live?.scene ?? 0) + 1) + " on the map",
+        ],
+      }));
+    else if (event.type === "ask")
+      updateLive((v) => ({
+        ...v,
+        ask: { question: event.question, options: event.options },
+      }));
+    else if (event.type === "stopped")
+      updateLive((v) => ({ ...v, steps: [...(v.steps ?? []), "Stopped"] }));
+    else if (event.type === "error")
+      updateLive((v) => ({ ...v, errorMessage: event.message, error: true }));
+  }
+  async function sendLiveText(text: string) {
+    setInput("");
+    setTab("assistant");
+    const past = pastMessages();
+    setMessages((m) => [
+      ...m.map((v) => (v.ask ? { ...v, ask: undefined } : v)),
+      { role: "user", content: text },
+    ]);
+    if (liveId.current) {
+      try {
+        await sendLive(liveId.current, { text });
+      } catch (e) {
+        updateLive((v) => ({
+          ...v,
+          error: true,
+          errorMessage: e instanceof Error ? e.message : "Not sent.",
+        }));
+      }
+      return;
+    }
+    setBusy(true);
+    setProgress("Starting a live lesson…");
+    liveController.current = new AbortController();
+    setLiveOpen(true);
+    await startLive(
+      chatBody(text, past),
+      {
+        onEvent: onLive,
+        onClosed: (error) => {
+          liveId.current = null;
+          setLiveOpen(false);
+          setBusy(false);
+          if (error)
+            updateLive((v) => ({ ...v, error: true, errorMessage: error }));
+        },
+      },
+      liveController.current.signal,
+    );
+  }
+  function stop() {
+    if (liveId.current) sendLive(liveId.current, { stop: true }).catch(() => {});
+    else controller.current?.abort();
+  }
   async function send(text: string) {
-    if (!text.trim() || busy) return;
+    if (!text.trim()) return;
+    if (live || liveId.current) return sendLiveText(text.trim());
+    if (busy) return;
     setInput("");
     setBusy(true);
     setTab("assistant");
@@ -234,49 +408,7 @@ export default function Assistant({
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: text,
-          history: past,
-          canvas: teaching.document,
-          revision: teaching.revision,
-          canvasActive: teaching.active,
-          context: {
-            country: s.country.code,
-            countryName: s.country.name,
-            domain: s.domain,
-            mode: s.mode,
-            selectedEntity: learning ? null : s.selectedEntity,
-            visibleEntities: learning
-              ? []
-              : visibleEntityIds({
-                  countryCode: s.country.code,
-                  domain: s.domain,
-                  mode: s.mode,
-                  expanded: s.expanded,
-                  markerLayer: s.markerLayer,
-                  provinceLayer: s.provinceLayer,
-                  canvas: s,
-                }),
-            region: learning ? null : s.region,
-            camera: learning ? undefined : s.camera,
-            activeLayers: learning
-              ? []
-              : s.layers.filter((l) => l.visible).map((l) => l.id),
-            selectedLabel: learning ? null : (selected?.name ?? null),
-            depth: "deep",
-            learningMap: learning ? useTeaching.getState().mapRuntime : null,
-            learningScene: learning
-              ? {
-                  sectionId:
-                    teaching.document.tour.steps[teaching.document.tour.current]
-                      ?.id ?? null,
-                  actionCursor: teaching.actionCursor,
-                  checkpoint: teaching.checkpoint,
-                  branchDepth: useTeaching.getState().branches.length,
-                }
-              : undefined,
-          },
-        }),
+        body: JSON.stringify(chatBody(text, past)),
         signal: controller.current.signal,
       });
       if (!res.ok) {
@@ -673,12 +805,30 @@ export default function Assistant({
                         ) : (
                           m.content
                         )
-                      ) : !m.error ? (
+                      ) : !m.error && busy && i === messages.length - 1 ? (
                         <span className="thinking">
-                          <LoaderCircle size={14} /> {progress}
+                          <LoaderCircle size={14} />{" "}
+                          {m.steps?.length ? "Working…" : progress}
                         </span>
                       ) : null}
                     </div>
+                    {!!m.steps?.length && (
+                      <ol className="live-steps" aria-label="What the AI did">
+                        {m.steps.slice(-8).map((step, n) => (
+                          <li key={n}>{step}</li>
+                        ))}
+                      </ol>
+                    )}
+                    {m.ask && i === messages.length - 1 && (
+                      <div className="followups" aria-label={m.ask.question}>
+                        <span>{m.ask.question}</span>
+                        {m.ask.options.map((q) => (
+                          <button key={q} onClick={() => send(q)}>
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {m.errorMessage && <p role="alert">{m.errorMessage}</p>}
                     {!!(m.actions?.length || m.commandCount) && (
                       <span className="action-receipt">
@@ -752,11 +902,29 @@ export default function Assistant({
           </div>
           <div className="composer-area">
             <div className="composer-row">
+              <label
+                className="live-toggle"
+                title="The AI works in front of you: message, click the map or stop at any time"
+              >
+                <input
+                  type="checkbox"
+                  checked={live}
+                  disabled={liveOpen}
+                  onChange={(e) => {
+                    setLive(e.target.checked);
+                    try {
+                      localStorage.setItem(LIVE, e.target.checked ? "on" : "off");
+                    } catch {}
+                  }}
+                />
+                Live
+              </label>
               {messages.length > 0 && (
                 <button
                   className="new-chat"
-                  disabled={busy}
+                  disabled={busy && !liveOpen}
                   onClick={() => {
+                    liveController.current?.abort();
                     setMessages([]);
                     composer.current?.focus();
                   }}
@@ -775,7 +943,11 @@ export default function Assistant({
               <textarea
                 ref={composer}
                 aria-label="Ask the AI teacher"
-                placeholder={"Ask anything about " + s.country.name + "…"}
+                placeholder={
+                  liveOpen
+                    ? "Interrupt, ask or steer: the AI reads it before its next step…"
+                    : "Ask anything about " + s.country.name + "…"
+                }
                 rows={2}
                 maxLength={2000}
                 value={input}
@@ -789,11 +961,11 @@ export default function Assistant({
               />
               <div>
                 <span>Enter to send · Shift+Enter for a new line</span>
-                {busy ? (
+                {busy && !input.trim() ? (
                   <button
                     type="button"
                     className="send-button"
-                    onClick={() => controller.current?.abort()}
+                    onClick={stop}
                     aria-label="Stop response"
                   >
                     <Square size={13} />

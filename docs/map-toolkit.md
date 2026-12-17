@@ -87,7 +87,7 @@ Finders run while the AI researches, before it composes. Each returns:
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `find.features`   | Real features of one or more kinds ([the feature list](#the-feature-list)) in an area, along a line or near a place. Filters: name, status, attribute (reservoirs over 100 million m³) | Partial: in lessons, 58 kinds from OpenStreetMap ([in lessons today](#in-lessons-today)), up to four a call, within 150 km of a found place or line, in a box up to 5 degrees, or across a country; name and status filters. Attribute filters and the other sources new |
 | `find.named`      | The outline or line of one named thing: a lake, park, mining area, river, railway, pipeline                                                                                            | Lessons (`find_shapes`)                                                                                |
-| `find.places`     | Coordinates of named places                                                                                                                                                            | Lessons (`find_places`)                                                                                |
+| `find.places`     | Coordinates of named places, and the mapped outline of a site (a building, works or port)                                                                                              | Lessons (`find_places`; outlines from OpenStreetMap through Nominatim, none for cities or boundaries)  |
 | `find.network`    | A local system: its pipes or lines, its nodes and their recorded attributes                                                                                                            | Lessons (`get_local_infrastructure`: water, power, transport, oil-gas)                                 |
 | `find.route`      | The real route between places: by road, rail, river or along a found network                                                                                                           | Partial: road routes through points (`find_shapes`). Rail, river and network routes are new            |
 | `find.boundaries` | Areas at any administrative level, and special areas: water service areas, catchments, electoral wards, special economic zones, historical borders                                     | Partial: countries and provinces in lessons; districts (ADM2) built; the rest new                      |
@@ -143,6 +143,16 @@ are joined into one line by name, and unnamed lines by operator and class.
 Each search returns at most 60 features: every kind asked for takes its turn,
 the named and largest or best known first, and the result says how many were
 left out.
+
+An icon for a mapped area up to 40 km² (a power station's site, a works, a
+port) carries that outline, so a close or detail shot frames the real site
+and draws its edge. A road can be found whole by its number: the name "N3"
+matches the road's `ref`, and the line is labelled with it.
+
+Found places and icons with an outline are drawn in one layer per scene, "As
+mapped: the real outlines": a glowing amber edge with no fill, so a
+satellite view still shows the building or works inside. The layer appears
+when its places do.
 
 ## 2. Draw: put things on the map
 
@@ -211,7 +221,7 @@ move it or remove it. Each says what it rests on:
 
 | Tool               | What the learner sees                                                                                                                              | Status                                                                                               |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `frame.shot`       | A named shot size: establishing (the country in its region), wide (a region), medium (a city), close (a dam wall, a port), detail (a pump station) | Partial: country, wide, medium and close shots in lessons, chosen per paragraph; the detail shot new |
+| `frame.shot`       | A named shot size: establishing (the country in its region), wide (a region), medium (a city), close (a dam wall, a port), detail (a pump station) | Lessons: country, wide, medium, close and detail shots, chosen per paragraph. A close or detail shot of a found site frames its mapped outline; the detail shot fills the view with it (the `site` scale, satellite, tilted) |
 | `frame.fit`        | Frame chosen targets, clear of the reading panel                                                                                                   | Lessons                                                                                              |
 | `frame.flyTo`      | Fly to a target                                                                                                                                    | Lessons                                                                                              |
 | `frame.zoom`       | Step in or out from the current view                                                                                                               | Lessons                                                                                              |
@@ -451,6 +461,11 @@ use.
      direction, energy databases), rivers widening downstream, pipes by
      diameter, and moving the older finders off Overpass.
 3. **Camera.** Fly along, orbit, tilt in, the magnifier inset.
+   - Built for lessons: the detail shot and the `site` camera scale. A shot
+     of a found building, works, port or road frames its mapped outline
+     instead of a distance around a point. The live teacher hears back the
+     view each paragraph showed.
+   - Still to do: fly along, orbit, tilt in and the magnifier.
 4. **Motion.** Flow on real lines, travel along real geometry, grow, fill.
 5. **New grids.** Elevation (profiles and relief), built-up growth, surface
    water by year, land cover, night lights.

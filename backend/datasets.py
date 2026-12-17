@@ -24,7 +24,7 @@ A dataset is a dict:
 import re
 
 from backend.catalog import COUNTRY_PROFILES, REGIONS, read_data
-from backend.reference import READABLE, _COUNTRY, _slug, country_facts, country_reference, find_country, world_bank
+from backend.reference import READABLE, _COUNTRY, _slug, country_facts, country_reference, find_country, site_ref, world_bank
 from backend.region_stats import region_stats
 from backend.shapes import BUNDLED as FACILITIES
 
@@ -86,7 +86,7 @@ def short(n):
     return f"{n:,.1f}".rstrip("0").rstrip(".")
 
 
-CONTENT = ("kind", "title", "unit", "period", "values", "frames", "second", "flows", "items", "points", "shapes")
+CONTENT = ("kind", "title", "unit", "period", "values", "frames", "second", "flows", "items", "points", "shapes", "grid")
 
 
 def same_data(a, b):
@@ -146,6 +146,10 @@ def summarize(d):
         items = sorted(d["items"], key=lambda i: (not named(i), -(i.get("value") or 0)))
         entry["count"] = len(items)
         entry["examples"] = [[i["id"], i["label"], i.get("value")] for i in items[:6 if d.get("infrastructure") else 4]]
+        mapped = [i["id"] for i in items if i.get("footprint")]
+        if mapped:
+            # A close or detail shot of these shows the real building, works or road, not a pin.
+            entry["outlinesMapped"] = mapped[:12]
     elif d["kind"] == "flows":
         flows = sorted(d["flows"], key=lambda f: -(f.get("value") or 0))
         entry["count"] = len(flows)
@@ -171,7 +175,12 @@ def summarize(d):
             for q in queues:
                 if q and len(listed) < 30:
                     listed.append(q.pop(0))
-        entry["features"] = [[f["id"], f["label"], f.get("feature") or "", f.get("kind") or "point"] for f in listed]
+        entry["features"] = [[f["id"], f["label"], f.get("feature") or "",
+                              f.get("kind") or ("point, outline mapped" if f.get("footprint") else "point")] for f in listed]
+    elif d["kind"] == "grid":
+        entry["bounds"] = d["grid"]["bounds"]
+        if d.get("total"):
+            entry["totalPeople"] = round(d["total"])
     entry["suits"] = suits(d)
     if d.get("note"):
         entry["note"] = d["note"][:220]
@@ -193,6 +202,9 @@ def suits(d):
         if d.get("frames"):
             return ["change", "compare"]
         return ["distribution", "concentration", "number", "zoom_in"] if d.get("additive") else ["distribution", "contrast", "zoom_in"]
+    if d["kind"] == "grid":
+        # Where people live, cell by cell: alone, or under the places and lines it explains.
+        return ["distribution", "concentration", "zoom_in", "places"]
     if d["kind"] == "features":
         lines = any(s.get("kind") == "line" for s in d.get("shapes") or [])
         return ["places", "zoom_in"] + (["route"] if lines else []) + (["network"] if lines and d.get("items") else [])
@@ -474,13 +486,18 @@ def register_tool_result(name, args, result, store, country=None):
         for place in result.get("places", []):
             found = (place.get("results") or [None])[0]
             if found:
+                # Its mapped outline or line, when research found one (a building, a works, a port, a stretch of road).
+                footprint = ({"ref": site_ref(found["source"]["url"]), "shape": "line" if str(found["footprint"]).startswith("line") else "outline"}
+                             if found.get("footprint") else None)
                 items.append({"id": _slug(place["query"])[:60] or "place", "label": place["query"][:120],
                               "longitude": found["longitude"], "latitude": found["latitude"], "value": None,
                               "category": "other", "detail": found.get("name", "")[:200],
                               "sourceUrl": found["source"]["url"], "precision": found.get("precision", "approximate"),
-                              # A city, an administrative area or an office stands for something larger than its point.
-                              "broad": str(found.get("kind") or "").split("/")[0] in ("boundary", "place", "office")
-                              or found.get("kind") == "amenity/townhall"})
+                              # A city, an administrative area or an office stands for something larger than its point
+                              # (an office with its building mapped is that building).
+                              "broad": not footprint and (str(found.get("kind") or "").split("/")[0] in ("boundary", "place", "office")
+                                                          or found.get("kind") == "amenity/townhall"),
+                              **({"footprint": footprint} if footprint else {})})
         if items:
             ids.append(store.add({"id": "places", "kind": "places", "country": code, "title": "Places", "unit": "",
                                   "period": "", "items": items, "sources": [], "note": "Located with OpenStreetMap."}))
@@ -531,6 +548,13 @@ def register_tool_result(name, args, result, store, country=None):
                                   "sources": stored.get("sources") or [], "note": stored.get("note") or "",
                                   "pointsTitle": stored.get("pointsTitle") or "", "shapesTitle": stored.get("shapesTitle") or "",
                                   "items": items, "shapes": shapes}))
+    elif name == "get_population_grid" and isinstance(result.get("layer"), dict):
+        grid = result["layer"]
+        ids.append(store.add({"id": f"population-grid-{grid['year']}-{grid['resolution']}", "kind": "grid", "country": code,
+                              "title": f"Where people live ({grid['resolution']} cells, {grid['year']})",
+                              "unit": "people per cell", "period": str(grid["year"]), "sources": result.get("sources") or [],
+                              "classification": "modelled", "note": result.get("note") or "", "grid": grid,
+                              "total": result.get("totalEstimatedPeople")}))
     elif name == "get_world_bank_data":
         ids += register_world_bank(result, store, code or "")
     elif name == "get_region_stats" and code:

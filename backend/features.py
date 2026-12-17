@@ -30,6 +30,7 @@ POSTPASS = "https://postpass.geofabrik.de/api/interpreter"
 POSTPASS_TIMEOUT = 75          # seconds for one query (a country-wide search can queue)
 CACHE_SECONDS, CACHE_SIZE = 3600, 64
 MAX_FEATURES, GEOMETRY_POINTS = 60, 14000
+SITE_M2, SITE_POINTS = 40e6, 400   # an icon's own outline: at most 40 km² (a large airport), simplified to 400 points
 STATUSES = ("existing", "construction", "planned", "disused")
 STATUS_TEXT = {"construction": "under construction", "planned": "planned", "disused": "disused"}
 OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright"
@@ -366,13 +367,23 @@ def _where(area, conditions):
     return f"{area['box']} AND ({conditions})"
 
 
+# A road's or line's number, as OpenStreetMap keeps it in ref: N3, M1, A40, I-95, R 21.
+ROAD_NUMBER = re.compile(r"^[A-Za-z]{1,3}[\s-]?\d{1,4}[A-Za-z]?$")
+
+
 def _name_sql(name):
-    """Rows whose name contains this text (letters, digits, spaces and a few marks only)."""
+    """Rows whose name contains this text (letters, digits, spaces and a few marks only), or whose number is this
+    road number (the N3 is mapped as many ways named after streets and bypasses, each with ref N3)."""
     clean = re.sub(r"[^\w\s'.\-]", "", name, flags=re.U).strip()[:60]
     if not clean:
         return ""
     like = _sql_text("%" + clean.replace("\\", "").replace("%", "").replace("_", " ") + "%")
-    return f"(tags->>'name' ILIKE {like} OR tags->>'name:en' ILIKE {like})"
+    numbered = ""
+    if ROAD_NUMBER.match(clean):
+        number = re.sub(r"[\s-]", "", clean).upper()
+        numbered = (" OR (';' || upper(replace(replace(coalesce(tags->>'ref', ''), ' ', ''), '-', '')) || ';') LIKE "
+                    + _sql_text(f"%;{number};%"))
+    return f"(tags->>'name' ILIKE {like} OR tags->>'name:en' ILIKE {like}{numbered})"
 
 
 def _count_points(g):
@@ -404,7 +415,12 @@ def points_sql(kinds, status, area, name, per_kind):
             f"k AS (SELECT *, {_kind_case(kinds, status)} AS kind FROM cand {exact}), "
             f"r AS (SELECT *, row_number() OVER (PARTITION BY kind ORDER BY (tags ? 'wikidata') DESC, (tags ? 'name') DESC, "
             f"{POPULATION} DESC, coalesce(area_m2, 0) DESC) AS rn FROM k) "
-            f"SELECT osm_type, osm_id, tags, area_m2, ST_PointOnSurface(geom) AS geom FROM r WHERE rn <= {per_kind} ORDER BY kind, rn")
+            f"SELECT osm_type, osm_id, tags, area_m2, ST_PointOnSurface(geom) AS geom, "
+            # Mapped as an outline (a power station's site, a hospital's grounds, a stadium): that outline too, so a close
+            # shot shows the thing itself. Simplified to about a metre; larger than a big airport is not a site.
+            f"CASE WHEN GeometryType(geom) LIKE '%POLYGON' AND coalesce(area_m2, 0) BETWEEN 1 AND {SITE_M2} "
+            f"THEN ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.00001), 6) END AS outline "
+            f"FROM r WHERE rn <= {per_kind} ORDER BY kind, rn")
 
 
 def areas_sql(kinds, status, area, name, per_kind):
@@ -447,7 +463,9 @@ def lines_sql(kinds, status, area, name, per_kind):
     return (f"WITH {area['with']}cand AS MATERIALIZED (SELECT osm_type, osm_id, tags, length_m, geom FROM postpass_line "
             f"WHERE {_where(area, conditions)}{' AND ' + named if named else ''}), "
             f"l AS (SELECT osm_type, osm_id, tags, length_m, geom, {_kind_case(kinds, status)} AS kind, {status_sql()} AS status, "
-            f"coalesce(nullif(tags->>'name:en', ''), nullif(tags->>'name', ''), nullif(tags->>'ref', ''), '') AS name, "
+            # A numbered road is one road by its number (the N3), not a string of street names.
+            f"CASE WHEN tags ? 'highway' AND coalesce(tags->>'ref', '') <> '' THEN split_part(tags->>'ref', ';', 1) "
+            f"ELSE coalesce(nullif(tags->>'name:en', ''), nullif(tags->>'name', ''), nullif(tags->>'ref', ''), '') END AS name, "
             f"CASE WHEN {voltage} ~ '^[0-9]+$' THEN ({voltage}::bigint / 1000)::text || ' kV' "
             f"WHEN tags ? 'highway' THEN coalesce(nullif(tags->>'construction', ''), tags->>'highway') ELSE '' END AS class "
             f"FROM cand {exact}), "
@@ -495,6 +513,15 @@ def _number(text):
         return None
     unit = (match.group(2) or "").upper()
     return value * 1000 if unit == "GW" else value / 1000 if unit == "KW" else value
+
+
+def _outline(text):
+    """An icon's own outline from the points query (GeoJSON text), or None."""
+    try:
+        g = json.loads(text) if isinstance(text, str) else None
+    except ValueError:
+        return None
+    return g if isinstance(g, dict) and g.get("type") in ("Polygon", "MultiPolygon") and g.get("coordinates") else None
 
 
 def _round(geometry):
@@ -619,8 +646,13 @@ def build(rows_points, rows_areas, rows_lines, kinds, status, name, limit, retri
                 feature["geometry"] = g
             elif g.get("type") in ("Polygon", "MultiPolygon") and all(isinstance(c, (int, float)) for c in centre):
                 feature["point"] = centre
+                if area_km2 * 1e6 <= SITE_M2:
+                    feature["footprint"] = g   # too small to see at the search's scale, but the real thing up close
             elif g.get("type") == "Point" and len(g.get("coordinates") or []) >= 2:
                 feature["point"] = g["coordinates"][:2]
+                outline = _outline(p.get("outline"))
+                if outline:
+                    feature["footprint"] = outline
             else:
                 continue
             found.append(feature)
@@ -679,6 +711,9 @@ def build(rows_points, rows_areas, rows_lines, kinds, status, name, limit, retri
                           "latitude": round(float(f["point"][1]), 5), "value": None, "category": category, "detail": detail,
                           "sourceUrl": f["url"], "precision": "exact" if f["url"].split("/")[-2] == "node" else "approximate",
                           "asset": record, "feature": KINDS[f["kind"]]["label"], "status": f["status"]})
+            outline = simplify(_round(f["footprint"]), max_points=SITE_POINTS) if f.get("footprint") else None
+            if outline and outline["type"] in ("Polygon", "MultiPolygon"):
+                items[-1]["footprint"] = outline
         else:
             geometry = simplify(_round(f["geometry"]), max_points=max(60, min(1500, GEOMETRY_POINTS * need[id(f)] // needed)))
             if not geometry:
@@ -752,8 +787,12 @@ async def find_features(args, client, store=None, shapes=None, default_country=N
                       "in a bit's data, and point moves, cards and focus at the feature IDs.")
     if result["leftOut"]:
         result["note"] += f" {result['leftOut']} smaller or less-known ones were left out; narrow the area or the kinds for them."
-    if drawn == {"point"} and len(kinds) == 1:
-        result["note"] += " Points only: this kind has no outlines."
+    outlined = sum(1 for i in items if i.get("footprint"))
+    if outlined:
+        result["note"] += (f" {outlined} of the icons have their real outline mapped (the site of a power station, a "
+                           "hospital's grounds): a close or detail shot of one shows the thing itself.")
+    elif drawn == {"point"} and len(kinds) == 1:
+        result["note"] += " Points only: none of these has an outline mapped."
     words = ""
     for word in dict.fromkeys(k.split("-")[0] for k in kinds):
         if words and len(words) + len(word) >= 30:
@@ -768,6 +807,13 @@ async def find_features(args, client, store=None, shapes=None, default_country=N
             ref = "feature-" + hashlib.sha1(f"{search}|{s['id']}".encode()).hexdigest()[:12]
             shapes[ref] = {"geometry": s.pop("geometry"), "asset": s["asset"]}
             s["ref"] = ref
+    # An icon's own outline (a power station's site) goes to the store too: a close shot of it shows the real thing.
+    for i in items:
+        outline = i.pop("footprint", None)
+        if outline and shapes is not None:
+            ref = "site-" + hashlib.sha1(f"{search}|{i['id']}".encode()).hexdigest()[:12]
+            shapes[ref] = {"geometry": outline}
+            i["footprint"] = {"ref": ref, "shape": "outline"}
     point_kinds_found = [k for k in kinds if any(i["feature"] == KINDS[k]["label"] for i in items)]
     shape_kinds_found = [k for k in kinds if any(x["feature"] == KINDS[k]["label"] for x in found_shapes)]
     result["_store"] = {"id": dataset_id,
@@ -787,7 +833,8 @@ FIND_FEATURES_TOOL = {
                     "ports, airports, mines, protected areas, hospitals, schools, heritage sites and more. Search near a place, line or "
                     "outline research found (near = its ID, with km), in a box, or across a country (the largest and best-known "
                     "first). Returns one dataset ID for a bit's data; every feature has an ID for moves, cards and focus. Drawn in the "
-                    "look of its kind and status: planned dashed, under construction hatched, disused grey."),
+                    "look of its kind and status: planned dashed, under construction hatched, disused grey. Icons bring their mapped "
+                    "outline (a plant's site) for close and detail shots; name 'N3' finds a numbered road whole."),
     "parameters": {"type": "object", "additionalProperties": False,
                    "required": ["kinds", "near", "km", "bounds", "country", "name", "status", "limit"], "properties": {
                        "kinds": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "enum": KIND_NAMES}},
@@ -796,7 +843,7 @@ FIND_FEATURES_TOOL = {
                        "bounds": {"type": "array", "maxItems": 4, "items": {"type": "number"},
                                   "description": "[west, south, east, north], at most 5 degrees a side; or empty"},
                        "country": {"type": "string", "description": "ISO code to search a whole country; or empty (the learner's country when nothing else is given)"},
-                       "name": {"type": "string", "description": "Part of a name to match ('Vaal', 'Rand Water'), or empty"},
+                       "name": {"type": "string", "description": "Part of a name to match ('Vaal', 'Rand Water'), or a road's number ('N3', 'M1'); or empty"},
                        "status": {"type": "string", "enum": ["any", *STATUSES],
                                   "description": "any (default), or only existing, construction (being built), planned or disused"},
                        "limit": {"type": "integer", "description": "At most this many features, 1-60"},

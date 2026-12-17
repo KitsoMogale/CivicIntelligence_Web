@@ -77,6 +77,7 @@ export default function TourBar() {
   const sectionId = useTeaching((s) => currentSection(s.document)?.id);
   const beat = useTeaching((s) => s.beat);
   const narrate = useTeaching((s) => s.narrate);
+  const watchRequest = useTeaching((s) => s.watchRequest);
   const [spoken, setSpoken] = useState(0);
   // Minimised, the bar keeps only the title and buttons so more of the map shows.
   const [small, setSmall] = useState(false);
@@ -136,6 +137,10 @@ export default function TourBar() {
   useEffect(() => {
     if (beats.length && beat < 0) useTeaching.getState().runBeat(0);
   }, [beats.length, beat, sectionId]);
+  // A live lesson's new scene plays by itself.
+  useEffect(() => {
+    if (watchRequest) setPlaying(true);
+  }, [watchRequest]);
   // Read aloud: speak the current beat; watch mode moves on when it finishes.
   useEffect(() => {
     if (!narrate || beat < 0 || !beats[beat] || !("speechSynthesis" in window))

@@ -218,8 +218,8 @@ export const sceneCameraSchema = z
       .nullable(),
     center: coord.nullable(),
     zoom: z.number().min(1).max(18).nullable(),
-    /** wide: the targets with their surroundings (a region around a site). */
-    scale: z.enum(["auto", "country", "region", "local", "wide"]),
+    /** wide: the targets with their surroundings (a region around a site). site: one building or works filling the view. */
+    scale: z.enum(["auto", "country", "region", "local", "site", "wide"]),
     bearing: z.number().min(-180).max(180),
     pitch: z.number().min(0).max(60),
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),

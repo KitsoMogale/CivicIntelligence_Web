@@ -65,7 +65,7 @@ def postpass(monkeypatch):
     sent = []
 
     async def fake(client, sql):
-        which = "lines" if "FROM postpass_line" in sql else "areas" if "ST_SimplifyPreserveTopology" in sql else "points"
+        which = "lines" if "FROM postpass_line" in sql else "areas" if "ST_SimplifyPreserveTopology(top.geom" in sql else "points"
         sent.append(which)
         rows = answers[which]
         if isinstance(rows, Exception):

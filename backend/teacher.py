@@ -1119,7 +1119,7 @@ async def run_tool(name, args, data_client, shapes=None):
     if name == "get_world_bank_data":
         return await world_bank(args.get("indicator"), args.get("countries"), data_client)
     if name == "find_places":
-        return await find_places(args.get("queries"), data_client)
+        return await find_places(args.get("queries"), data_client, shapes)
     if name == "find_shapes":
         return await find_shapes(args.get("queries"), data_client, shapes if shapes is not None else {})
     if name == "find_facilities":

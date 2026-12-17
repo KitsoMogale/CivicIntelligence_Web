@@ -827,8 +827,8 @@ export const tourStepSchema = z
       .default([]),
     /** Base map for this step; "keep" leaves the learner's choice. plain: a quiet background for data. */
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),
-    /** How close the camera goes: whole country, a region, or local streets. */
-    scale: z.enum(["auto", "country", "region", "local", "wide"]),
+    /** How close the camera goes: whole country, a region, local streets, or one site (a building, a works) filling the view. */
+    scale: z.enum(["auto", "country", "region", "local", "site", "wide"]),
     /** flat, tilted for depth, or 3d with terrain relief. */
     view: z.enum(["flat", "tilted", "3d"]).default("flat"),
     buildings: z.boolean().nullish(),
@@ -898,7 +898,7 @@ export const mapViewSchema = z
       .tuple([z.number().min(-180).max(180), z.number().min(-85).max(85)])
       .nullish(),
     targets: z.array(z.string().max(80)).max(40),
-    scale: z.enum(["auto", "country", "region", "local", "wide"]),
+    scale: z.enum(["auto", "country", "region", "local", "site", "wide"]),
     basemap: z.enum(["keep", "detailed", "terrain", "satellite", "plain"]),
     /** null keeps the tour's layers; [] hides lesson layers. */
     layers: z.array(id).max(24).nullable(),

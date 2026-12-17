@@ -1174,6 +1174,7 @@
                                 "country",
                                 "region",
                                 "local",
+                                "site",
                                 "wide"
                               ]
                             },
@@ -1779,6 +1780,7 @@
                                           "country",
                                           "region",
                                           "local",
+                                          "site",
                                           "wide"
                                         ]
                                       },
@@ -3066,6 +3068,7 @@
                         "country",
                         "region",
                         "local",
+                        "site",
                         "wide"
                       ]
                     },
@@ -4031,6 +4034,7 @@
                             "country",
                             "region",
                             "local",
+                            "site",
                             "wide"
                           ]
                         },
@@ -10760,6 +10764,7 @@
                             "country",
                             "region",
                             "local",
+                            "site",
                             "wide"
                           ]
                         },
@@ -11301,6 +11306,7 @@
                                           "country",
                                           "region",
                                           "local",
+                                          "site",
                                           "wide"
                                         ]
                                       },
@@ -11906,6 +11912,7 @@
                                                     "country",
                                                     "region",
                                                     "local",
+                                                    "site",
                                                     "wide"
                                                   ]
                                                 },
@@ -13184,6 +13191,7 @@
                                 "country",
                                 "region",
                                 "local",
+                                "site",
                                 "wide"
                               ]
                             },

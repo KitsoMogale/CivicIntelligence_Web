@@ -54,6 +54,12 @@ type State = {
   /** Read each beat aloud with the browser's speech voice. */
   narrate: boolean;
   setNarrate: (on: boolean) => void;
+  /** Counts requests to start Watch (a live lesson's new scene plays by itself). */
+  watchRequest: number;
+  requestWatch: () => void;
+  /** The learner's last click on a map feature (not the lesson's own selections), for a live lesson's AI. */
+  mapClick: { id: string; label: string; n: number } | null;
+  noteMapClick: (id: string, label: string) => void;
   document: TeachingDocument;
   /** Increases on every content change (not on touring, selecting or toggling layers). */
   revision: number;
@@ -118,6 +124,11 @@ export const useTeaching = create<State>()(
       beatRun: 0,
       narrate: false,
       setNarrate: (narrate) => set({ narrate }),
+      watchRequest: 0,
+      requestWatch: () => set((s) => ({ watchRequest: s.watchRequest + 1 })),
+      mapClick: null,
+      noteMapClick: (id, label) =>
+        set((s) => ({ mapClick: { id, label, n: (s.mapClick?.n ?? 0) + 1 } })),
       runBeat: (index) => {
         const s = get(),
           section = currentSection(s.document);

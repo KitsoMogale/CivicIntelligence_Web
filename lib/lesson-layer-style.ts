@@ -22,7 +22,11 @@ export function styleLessonFeatures(
         p.halo = options.labels?.halo === false ? 0 : 1.8;
         p.bold = options.labels?.weight === "bold";
       }
-      if (options.opacity != null) p.opacity = options.opacity;
+      if (options.opacity != null) {
+        // A layer's chosen opacity covers its lines as well as its fills.
+        p.opacity = options.opacity;
+        if (p.lineOpacity != null) p.lineOpacity = options.opacity;
+      }
       if (options.width != null) {
         p.lineWidth = options.width;
         p.strokeWidth = options.width;
